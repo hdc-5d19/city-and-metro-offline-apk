@@ -1,12 +1,12 @@
-城市与地铁 v3.2 离线 APK · 兼容性修改说明
+城市与地铁 v3.2 离线 APK · 兼容性与性能修改说明
 ================================================
 
-本 APK 的 assets/web 由原仓库 v3.2（提交 ffeb5cb）复制而来，除以下兼容性补丁外未改动游戏玩法/数据：
+本 APK 的 assets/web 由原仓库 v3.2（提交 ffeb5cb）复制而来，除以下兼容性与性能补丁外未改动游戏玩法/数据：
 - 新增 js/compat.js、js/compat-ui.js、css/compat.css，并在 index.html 中先于游戏脚本加载；
   js/tile-worker.js 在 importScripts 其它脚本前加载 compat.js。
 - 为旧版 Android WebView（Chromium 83，不支持 ??= / ||=）把 js/fleet.js 的 3 处 ??=、
   js/sim.js 的 1 处 ||= 改写为等价的 if 赋值。只改语法，不改逻辑。
-- 为 Chromium 83 补齐缺失的 JS/DOM/Canvas 能力：Object.hasOwn、Array/String.at、
+- 为 Chromium 83 补齐缺失的 JS/DOM/Canvas 能力：Object.hasOwn、Array/String/TypedArray.at、
   findLastIndex/findLast、String.replaceAll、Element.replaceChildren、Canvas roundRect
   （主线程、Worker、OffscreenCanvas、Path2D）。这些都是等价 polyfill；现代浏览器上不生效。
 - 把 css/style.css 中的 inset 声明改写为等价的 top/right/bottom/left，把 100dvh 降级为 100vh
@@ -18,4 +18,12 @@
 - 应用户要求新增“界面大小 → 极小”档位（0.72）：只改 js/ui.js 的选项、js/settings.js 的紧凑缩放映射和 index.html 的首屏缩放保护。
 - 因旧 WebView 不支持 flex gap，检测到后补开始菜单、顶栏日期/时间、底部圆按钮、满意度侧栏和工具栏的关键间距；其余布局按原游戏样式。
 - 主工具栏从底部移到右侧竖向侧栏（两列三行）；底部选项条缩到左下角圆按钮与右侧工具栏之间，避免三者互相遮挡（css/compat.css + js/compat-ui.js）。
-原仓库文件仍保存在离线网页包和 GitHub 源仓库中。详细改动见 README.md。
+- 性能优化（v3.2.4，不改变玩法、地图数据或存档格式）：
+  · js/game.js：月结尾部关键步骤之间增加 yield；zoneName 按 city.version 缓存，减少重复遍历地名。
+  · js/main.js：月结 pending 时地图按跳月低频重绘（不再每 120ms 整幅重画）；dt 上限 0.1 → 0.25，避免低帧率时时钟被拖慢。
+  · js/render.js：tile worker 不再因触屏固定为 1；镜头静止时把整层标注合成一次缓存，移动和淡入淡出仍走原路径；pending 时跳过标注。
+  · js/sim.js：odOrigin 主线程降级循环改为更细的计时分片（每 4 个区让出一次）。
+  · js/ui.js：自动保存从 0.7s 延后到 3s，避开月结瞬间。
+  · js/compat.js：补齐所有 TypedArray.prototype.at（Chromium 83 没有），并让 metro.js 的拆分区间直接用下标取累计长度最后一项。
+  · css/compat.css：触屏设备去掉 backdrop-filter、换实色；隐藏元素里的动画暂停。
+原仓库文件仍保存在离线网页包和 GitHub 源仓库中。详细改动见 README.md 与 PERFORMANCE.md。

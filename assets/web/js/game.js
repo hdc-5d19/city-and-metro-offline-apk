@@ -672,11 +672,13 @@
     if (model.trafficReady()) this.tasks.rebaseCongestion(this);
     this.tasks.monthly(this).forEach((o) => this.logTask(o));
     if(model.hasReviewWork()){yield* model.solveReviewsGen();this.tasks.monthly(this).forEach(o=>this.logTask(o));}
+    yield;
     if (CM.Corp) CM.Corp.monthly(this);   // 政府合同（v2.5）：评标、履约考核与付费、招标；履约信誉影响本月拨款
     if (CM.Fleet && this.fleet) CM.Fleet.monthly(this);   // 车队（v2.5）：高峰运力不足、列车超龄提示
     this.econ.payGrant(y, m);
     this.econ.serviceDebt(y, m);   // 债券：到期利息与本金、逾期处理（每月一次，不会重复结算）
     this.recordHistory();
+    yield;
     // 拥堵变化的年度基准：每年 1 月记一次（保留上一年的一份）；还没有时先记下当前月份
     if (m === 1 || !(this.congRef && this.congRef.year)) { const sn = this.congSnapshot(); if (sn) { const R = this.congRef || (this.congRef = {}); if (R.year && R.year.ym < sn.ym) R.yearPrev = R.year; R.year = sn; } }
     if (CM.Eras) { const er = CM.Eras.month(this); if (er) this.logEra(er, true); }   // 历史发展阶段的开始、结束与总结（v2.2）
@@ -685,6 +687,7 @@
       this.draft.evalVer = -1; this.draft.compVer = -1;
       this.invalidatePrediction('城市状态已更新（' + y + '年' + m + '月），请重新计算预测');
     }
+    yield;
     this.emit('month', { y: y, m: m });
     return true;
   };
@@ -1164,14 +1167,25 @@
 
 
   Game.prototype.zoneName = function (z) {
-    const m = this.model;
+    const m = this.model, city = this.city;
+    // 任务生成会在同一月里反复按区取名；同一 city.version 内缓存，避免每次遍历全量地名点。
+    let cache = this._zoneNameCache;
+    if (!cache || cache.city !== city || cache.version !== city.version || cache.zx !== m.zCx || cache.zy !== m.zCy) {
+      cache = this._zoneNameCache = { city: city, version: city.version, zx: m.zCx, zy: m.zCy, names: [] };
+    }
+    if (cache.names[z] !== undefined) return cache.names[z];
     const x = m.zCx[z], y = m.zCy[z];
     let best = null, bd = 1e9;
     for (const p of D.places) { const d = U.dist(x, y, p[1], p[2]); if (d < bd) { bd = d; best = p[0]; } }
     // 附近有地名时只说地名（v2.6.1 玩家反馈）：片区按街道划分、范围很大，「石榴岗一带（官洲·生物岛）」读起来像在岛上
-    if (bd < 5) return best + '一带';
-    const rg = this.city.regionAt(x, y);
-    return '片区' + (rg ? '（' + rg.name.replace(/（.*）/, '') + '）' : '');
+    let name;
+    if (bd < 5) name = best + '一带';
+    else {
+      const rg = city.regionAt(x, y);
+      name = '片区' + (rg ? '（' + rg.name.replace(/（.*）/, '') + '）' : '');
+    }
+    cache.names[z] = name;
+    return name;
   };
   // 片区早高峰拥堵：默认工作日（通勤口径）
   Game.prototype.zoneCong = function (z, dt) {

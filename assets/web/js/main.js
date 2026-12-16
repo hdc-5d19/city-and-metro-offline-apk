@@ -342,7 +342,7 @@
     requestAnimationFrame(frame);
     const workStarted = performance.now();
     R.frameWorkStart = workStarted;
-    const dt = Math.min(0.1, Math.max(0, (t - last) / 1000));
+    const dt = Math.min(0.25, Math.max(0, (t - last) / 1000));
     last = t;
     // 新进度载入中（地图数据已切换到新城市）：暂停模拟与绘制，画面停在载入界面下的最后一帧
     if (loading) return;
@@ -356,7 +356,7 @@
     } else return;
     // 推进或月结时降低地图重绘频率，状态和输入仍走正常的界面循环。
     const overlay = CM.NetMap && CM.NetMap.isOpen();
-    const paintInterval = g.jumping ? CFG.perf.jumpRenderMs : g.pending ? CFG.perf.settlementRenderMs : 0;
+    const paintInterval = (g.jumping || g.pending) ? CFG.perf.jumpRenderMs : 0;
     const hold = overlay || (paintInterval && t - lastTimePaint < paintInterval);
     // 静止画面降频（v2.5 性能）：暂停、没有操作、没有待补的地图块和动画时每 6 帧才重绘一次，把 CPU 与 GPU 省下来
     const still = !hold && isStill(g, t);

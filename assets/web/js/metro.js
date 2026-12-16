@@ -1090,7 +1090,7 @@
     net.segments[g2] = { id: g2, line: seg.line, a: sid, b: seg.b, pts: after, type: seg.type, base: base };
     if (curve) net.segments[g1].curve = net.segments[g2].curve = curve;
     preserveRail(seg, origin, [g1, g2]);
-    const total = g.cum.at(-1), cut = g.cum[si] + st * (g.cum[si + 1] - g.cum[si]);
+    const total = g.cum[g.cum.length - 1], cut = g.cum[si] + st * (g.cum[si + 1] - g.cum[si]);
     const share = total > 0 ? U.clamp(cut / total, 0, 1) : 0.5;
     splitBuildPayments(seg, net.segments[g1], net.segments[g2], share);
     const cp = function (list, rev) { const out = list.map(function (p) { return [p[0], p[1]]; }); return rev ? out.reverse() : out; };

@@ -308,3 +308,11 @@
   #toolbar .tbtn .ico { width: calc(15px / var(--uiz, 1)); height: calc(15px / var(--uiz, 1)); }
   #toolbar .tbtn .lb { font-size: calc(8px / var(--uiz, 1)); }
 }
+
+/* ===== v3.2.4 性能：触屏设备去掉高开销的 backdrop-filter，改用实色/近似实色 ===== */
+@media (pointer: coarse) {
+  body * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .glass, .sat-dock, .pausechip { background: var(--surface-solid) !important; }
+}
+/* 隐藏的页面（例如 brief-screen）里不再空转 kenburns/blink 动画 */
+.hidden, .hidden * { animation-play-state: paused !important; }

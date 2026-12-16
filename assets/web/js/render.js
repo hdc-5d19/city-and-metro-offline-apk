@@ -116,7 +116,7 @@
     if (this.list && this.geo === CM.GEO) return true;
     this.stop();
     try {
-      const cores = navigator.hardwareConcurrency || 2, n = (navigator.deviceMemory <= 4 || matchMedia('(pointer:coarse)').matches) ? 1 : cores >= 8 ? 2 : 1, id = CM.mapId, mp = CM.curMap ? CM.curMap() : null;
+      const cores = navigator.hardwareConcurrency || 2, mem = Number(navigator.deviceMemory) || 4, n = ((mem <= 2) || cores < 4) ? 1 : cores >= 6 ? 2 : 1, id = CM.mapId, mp = CM.curMap ? CM.curMap() : null;
       const data = { landmarks: D.landmarks, runways: D.runways, airport: D.airport, reclaim: (D.reclaim || []).map(function (r) { return { id: r.id, year: r.year, name: r.name }; }), hsrYear: D.hsrYear, railYears: D.railYears, walls: D.walls };
       const regionalRailYears = D.railByRegion ? CM.Geo.rail.map(function (r) { return r.year || 0; }) : null;
       const geoFile = id === 'gz' ? 'geo_gz.js' : mp && mp.geo.file ? CM.geoAssetPath(mp.geo).split('/').pop() : null;
@@ -5565,6 +5565,8 @@
   Renderer.prototype.drawLabels = function (ctx, ui) {
     const g = this.game;
     if (g.preview) return;
+    // v3.2.4 性能：月度结算 pending 期间地图只低频重绘，标注也跳过（结算完立刻恢复）
+    if (g.pending) return;
     const step = (this.dt || 0.016) / 0.25;
     this.labA = U.clamp((this.labA == null ? (this.labelsOn ? 1 : 0) : this.labA) + (this.labelsOn ? step : -step), 0, 1);
     this.mapLabA = U.clamp((this.mapLabA == null ? (this.mapLabelsOn !== false ? 1 : 0) : this.mapLabA) + (this.mapLabelsOn !== false ? step : -step), 0, 1);
@@ -5579,24 +5581,46 @@
     if (redo) L = this.labelImage = this.layoutLabels(ui, sig, camKey, now, moving);
     // 每帧贴图
     const W = this.w, H = this.h, dpr = this.dpr, tmp = this._lblTmp || (this._lblTmp = { x: 0, y: 0 }), stPx = this.stPx, A = [this.labA, this.mapLabA, 1];
-    for (const it of L.items) {
-      const a = A[it.grp] * it.a; if (a < 0.01) continue;
-      const p = it.st >= 0 ? stPx && stPx[it.st] : this.P(it.ax, it.ay, it.ah, tmp);
-      if (!p) continue;
-      if (it.tag) {
-        const T = it.tag, x = p.x + it.ox, y = p.y + it.oy;
-        ctx.globalAlpha = a; ctx.font = '800 11px ' + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - T.w / 2, y - 9, T.w, 18, 6); else ctx.rect(x - T.w / 2, y - 9, T.w, 18);
-        ctx.fillStyle = T.col; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
-        ctx.fillStyle = AX.ink(T.col); ctx.fillText(T.label, x, y + 0.5);
-        continue;
+    const paint = (ct) => {
+      for (const it of L.items) {
+        const a = A[it.grp] * it.a; if (a < 0.01) continue;
+        const p = it.st >= 0 ? stPx && stPx[it.st] : this.P(it.ax, it.ay, it.ah, tmp);
+        if (!p) continue;
+        if (it.tag) {
+          const T = it.tag, x = p.x + it.ox, y = p.y + it.oy;
+          ct.globalAlpha = a; ct.font = '800 11px ' + FONT; ct.textAlign = 'center'; ct.textBaseline = 'middle';
+          ct.beginPath(); if (ct.roundRect) ct.roundRect(x - T.w / 2, y - 9, T.w, 18, 6); else ct.rect(x - T.w / 2, y - 9, T.w, 18);
+          ct.fillStyle = T.col; ct.fill(); ct.strokeStyle = '#fff'; ct.lineWidth = 2; ct.stroke();
+          ct.fillStyle = AX.ink(T.col); ct.fillText(T.label, x, y + 0.5);
+          continue;
+        }
+        const e = it.e; if (e.dead) { L.more = true; continue; }
+        const x = p.x + it.ox, y = p.y + it.oy, dw = e.sw / dpr, dh = e.sh / dpr;
+        if (x > W || y > H || x + dw < 0 || y + dh < 0) continue;
+        if (it.lx != null) { ct.save(); ct.globalAlpha = a * 0.45; ct.strokeStyle = TH.landmarkInk; ct.lineWidth = 0.8; ct.beginPath(); ct.moveTo(p.x, p.y); ct.lineTo(p.x + it.lx, p.y + it.ly); ct.stroke(); ct.restore(); }
+        ct.globalAlpha = a;
+        ct.drawImage(e.cv, e.sx, e.sy, e.sw, e.sh, x, y, dw, dh);
       }
-      const e = it.e; if (e.dead) { L.more = true; continue; }
-      const x = p.x + it.ox, y = p.y + it.oy, dw = e.sw / dpr, dh = e.sh / dpr;
-      if (x > W || y > H || x + dw < 0 || y + dh < 0) continue;
-      if (it.lx != null) { ctx.save(); ctx.globalAlpha = a * 0.45; ctx.strokeStyle = TH.landmarkInk; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + it.lx, p.y + it.ly); ctx.stroke(); ctx.restore(); }
-      ctx.globalAlpha = a;
-      ctx.drawImage(e.cv, e.sx, e.sy, e.sw, e.sh, x, y, dw, dh);
+      ct.globalAlpha = 1;
+    };
+    // v3.2.4 性能：镜头静止且标签透明度稳定时，先把整层标注合成到离屏画布，之后每帧只 blit 一张图。
+    // 镜头移动、标签淡入淡出时仍走原逐项绘制，保持平滑。
+    if (!moving && (this.labA === 0 || this.labA === 1) && (this.mapLabA === 0 || this.mapLabA === 1)) {
+      const cw = Math.round(W * dpr), ch = Math.round(H * dpr);
+      const key = sig + '|' + camKey;
+      let layer = this._lblLayer;
+      if (!layer) layer = this._lblLayer = { cv: makeCanvas(1, 1), ctx: null, key: '', L: null };
+      if (layer.L !== L || layer.key !== key || layer.cv.width !== cw || layer.cv.height !== ch) {
+        if (layer.cv.width !== cw || layer.cv.height !== ch) { layer.cv.width = cw; layer.cv.height = ch; }
+        const lc = layer.ctx || (layer.ctx = layer.cv.getContext('2d'));
+        lc.setTransform(1, 0, 0, 1, 0, 0); lc.clearRect(0, 0, cw, ch); lc.setTransform(dpr, 0, 0, dpr, 0, 0);
+        paint(lc);
+        layer.L = L; layer.key = key;
+      }
+      ctx.globalAlpha = 1;
+      ctx.drawImage(layer.cv, 0, 0, W, H);
+    } else {
+      paint(ctx);
     }
     ctx.globalAlpha = 1;
   };

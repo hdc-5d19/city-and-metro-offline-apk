@@ -55,8 +55,11 @@
       return s.charAt(n);
     });
   }
-  if (typeof Int8Array !== 'undefined' && Int8Array.prototype && typeof Int8Array.prototype.at !== 'function') {
-    define(Int8Array.prototype, 'at', atImpl);
+  // Chromium 83 没有 %TypedArray%.prototype.at；metro.js 的 g.cum 是 Float64Array，不补会直接抛错。
+  var typedAt = [Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array];
+  for (var ta = 0; ta < typedAt.length; ta++) {
+    var TA = typedAt[ta];
+    if (typeof TA !== 'undefined' && TA.prototype && typeof TA.prototype.at !== 'function') define(TA.prototype, 'at', atImpl);
   }
 
   // ---------- Array.prototype.findLastIndex / findLast (Chrome 97) ----------
