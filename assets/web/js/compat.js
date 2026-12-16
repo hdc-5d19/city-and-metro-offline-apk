@@ -1,0 +1,219 @@
+/* 城市与地铁离线版 · 旧 WebView 兼容补丁（ES5，可在主线程与 Worker 中加载）
+ *
+ * 目标：Android 10 上常见的老系统 WebView（Chromium 83）缺少一些 ES2021/ES2022 与
+ * Canvas 新 API。游戏本体大量使用这些 API，会导致“能进主界面但开局报错”。
+ * 这里只做性能/行为等价的 polyfill，不修改游戏逻辑。
+ */
+(function () {
+  'use strict';
+
+  var G = (typeof globalThis !== 'undefined') ? globalThis
+    : (typeof window !== 'undefined') ? window
+    : (typeof self !== 'undefined') ? self : this;
+  var applied = [];
+  function note(name) { applied.push(name); }
+  function define(obj, name, fn) {
+    try {
+      Object.defineProperty(obj, name, {
+        configurable: true, writable: true, enumerable: false, value: fn
+      });
+      note(name);
+    } catch (e) { /* 忽略：不支持时让原游戏自行报错 */ }
+  }
+
+  // ---------- Object.hasOwn (Chrome 93) ----------
+  if (typeof Object.hasOwn !== 'function') {
+    define(Object, 'hasOwn', function hasOwn(obj, key) {
+      if (obj === null || obj === undefined) {
+        throw new TypeError('Cannot convert undefined or null to object');
+      }
+      return Object.prototype.hasOwnProperty.call(Object(obj), key);
+    });
+  }
+
+  // ---------- Array.prototype.at / String.prototype.at / TypedArray.prototype.at (Chrome 92) ----------
+  function atImpl(index) {
+    var O = Object(this);
+    var len = O.length >>> 0;
+    var n = Number(index);
+    if (isNaN(n)) n = 0;
+    n = n < 0 ? Math.ceil(n) : Math.floor(n);
+    if (n < 0) n += len;
+    if (n < 0 || n >= len) return undefined;
+    return O[n];
+  }
+  if (typeof Array.prototype.at !== 'function') define(Array.prototype, 'at', atImpl);
+  if (typeof String.prototype.at !== 'function') {
+    define(String.prototype, 'at', function at(index) {
+      var s = String(this);
+      var len = s.length;
+      var n = Number(index);
+      if (isNaN(n)) n = 0;
+      n = n < 0 ? Math.ceil(n) : Math.floor(n);
+      if (n < 0) n += len;
+      if (n < 0 || n >= len) return undefined;
+      return s.charAt(n);
+    });
+  }
+  if (typeof Int8Array !== 'undefined' && Int8Array.prototype && typeof Int8Array.prototype.at !== 'function') {
+    define(Int8Array.prototype, 'at', atImpl);
+  }
+
+  // ---------- Array.prototype.findLastIndex / findLast (Chrome 97) ----------
+  if (typeof Array.prototype.findLastIndex !== 'function') {
+    define(Array.prototype, 'findLastIndex', function findLastIndex(predicate, thisArg) {
+      if (this == null) throw new TypeError('Array.prototype.findLastIndex called on null or undefined');
+      if (typeof predicate !== 'function') throw new TypeError('predicate must be a function');
+      var O = Object(this), len = O.length >>> 0;
+      for (var i = len - 1; i >= 0; i--) {
+        if (predicate.call(thisArg, O[i], i, O)) return i;
+      }
+      return -1;
+    });
+  }
+  if (typeof Array.prototype.findLast !== 'function') {
+    define(Array.prototype, 'findLast', function findLast(predicate, thisArg) {
+      if (this == null) throw new TypeError('Array.prototype.findLast called on null or undefined');
+      if (typeof predicate !== 'function') throw new TypeError('predicate must be a function');
+      var O = Object(this), len = O.length >>> 0;
+      for (var i = len - 1; i >= 0; i--) {
+        if (predicate.call(thisArg, O[i], i, O)) return O[i];
+      }
+      return undefined;
+    });
+  }
+
+  // ---------- String.prototype.replaceAll (Chrome 85) ----------
+  if (typeof String.prototype.replaceAll !== 'function') {
+    define(String.prototype, 'replaceAll', function replaceAll(search, replacement) {
+      var str = String(this);
+      if (search instanceof RegExp) {
+        if (!search.global) throw new TypeError('replaceAll must be called with a global RegExp');
+        return str.replace(search, replacement);
+      }
+      var needle = String(search);
+      if (needle === '') {
+        // 近似规范：在每个字符之间插入替换值
+        var out = '';
+        var rep = typeof replacement === 'function' ? String(replacement('', 0)) : String(replacement);
+        for (var i = 0; i < str.length; i++) out += rep + str.charAt(i);
+        return out + rep;
+      }
+      if (typeof replacement === 'function') {
+        var parts = str.split(needle), joined = '';
+        for (var pi = 0; pi < parts.length; pi++) {
+          joined += parts[pi];
+          if (pi < parts.length - 1) joined += String(replacement(needle, parts.slice(0, pi + 1).join(needle).length));
+        }
+        return joined;
+      }
+      return str.split(needle).join(String(replacement));
+    });
+  }
+
+  // ---------- Element/DocumentFragment.replaceChildren (Chrome 86) ----------
+  function replaceChildrenImpl() {
+    while (this.firstChild) this.removeChild(this.firstChild);
+    for (var i = 0; i < arguments.length; i++) {
+      var node = arguments[i];
+      if (typeof node === 'string') {
+        var doc = this.ownerDocument || (this.nodeType === 9 ? this : null);
+        if (doc) node = doc.createTextNode(node);
+      }
+      if (node != null) this.appendChild(node);
+    }
+  }
+  if (typeof Element !== 'undefined' && !Element.prototype.replaceChildren) {
+    define(Element.prototype, 'replaceChildren', replaceChildrenImpl);
+  }
+  if (typeof DocumentFragment !== 'undefined' && !DocumentFragment.prototype.replaceChildren) {
+    define(DocumentFragment.prototype, 'replaceChildren', replaceChildrenImpl);
+  }
+  if (typeof Document !== 'undefined' && Document.prototype && !Document.prototype.replaceChildren) {
+    define(Document.prototype, 'replaceChildren', replaceChildrenImpl);
+  }
+
+  // ---------- CanvasRenderingContext2D.roundRect (Chrome 99) ----------
+  function roundRectImpl(x, y, w, h, radii) {
+    var r = radii;
+    var tl = 0, tr = 0, br = 0, bl = 0;
+    if (typeof r === 'number') {
+      tl = tr = br = bl = r;
+    } else if (r && typeof r.length === 'number') {
+      if (r.length === 1) { tl = tr = br = bl = r[0]; }
+      else if (r.length === 2) { tl = br = r[0]; tr = bl = r[1]; }
+      else if (r.length === 3) { tl = r[0]; tr = r[1]; br = r[2]; bl = r[1]; }
+      else if (r.length >= 4) { tl = r[0]; tr = r[1]; br = r[2]; bl = r[3]; }
+    }
+    tl = Math.max(0, Number(tl) || 0); tr = Math.max(0, Number(tr) || 0);
+    br = Math.max(0, Number(br) || 0); bl = Math.max(0, Number(bl) || 0);
+    // 按规范：单边圆角总和超过宽/高时等比缩放
+    var scale = Math.min(
+      1,
+      w ? w / (tl + tr) : 1,
+      w ? w / (bl + br) : 1,
+      h ? h / (tl + bl) : 1,
+      h ? h / (tr + br) : 1
+    );
+    if (scale < 1) { tl *= scale; tr *= scale; br *= scale; bl *= scale; }
+    this.moveTo(x + tl, y);
+    this.lineTo(x + w - tr, y);
+    if (tr) this.arcTo(x + w, y, x + w, y + h, tr); else this.lineTo(x + w, y);
+    this.lineTo(x + w, y + h - br);
+    if (br) this.arcTo(x + w, y + h, x, y + h, br); else this.lineTo(x + w, y + h);
+    this.lineTo(x + bl, y + h);
+    if (bl) this.arcTo(x, y + h, x, y, bl); else this.lineTo(x, y + h);
+    this.lineTo(x, y + tl);
+    if (tl) this.arcTo(x, y, x + w, y, tl); else this.lineTo(x, y);
+    this.closePath();
+  }
+  function ensureRoundRect(proto, label) {
+    if (!proto || typeof proto.roundRect === 'function') return;
+    define(proto, 'roundRect', roundRectImpl);
+  }
+  if (typeof CanvasRenderingContext2D !== 'undefined') {
+    ensureRoundRect(CanvasRenderingContext2D.prototype);
+  }
+  if (typeof OffscreenCanvasRenderingContext2D !== 'undefined') {
+    ensureRoundRect(OffscreenCanvasRenderingContext2D.prototype);
+  }
+  if (typeof Path2D !== 'undefined') {
+    ensureRoundRect(Path2D.prototype);
+  }
+
+  // ---------- 旧 WebView 的 flex gap 检测 ----------
+  // Chromium 83 不支持 flex 容器的 gap（只支持 grid gap）。检测失败时给 html 加类，
+  // 由 compat.css 给开始菜单补 margin，避免四个主按钮挤在一起。
+  try {
+    if (typeof document !== 'undefined' && document.documentElement && !document.documentElement.classList.contains('cm-noflexgap')) {
+      var flex = document.createElement('div');
+      flex.style.display = 'flex';
+      flex.style.flexDirection = 'column';
+      flex.style.rowGap = '1px';
+      flex.style.position = 'absolute';
+      flex.style.visibility = 'hidden';
+      flex.style.pointerEvents = 'none';
+      var kids = [];
+      for (var fi = 0; fi < 2; fi++) {
+        var kid = document.createElement('div');
+        kid.style.height = '10px';
+        kid.style.width = '1px';
+        flex.appendChild(kid);
+        kids.push(kid);
+      }
+      if (document.body) {
+        document.body.appendChild(flex);
+        // 若支持 gap：两个 10px 子元素 + 1px 间距 = 21px；不支持则为 20px。
+        if (flex.scrollHeight < 21) document.documentElement.classList.add('cm-noflexgap');
+        document.body.removeChild(flex);
+      }
+    }
+  } catch (e) { }
+
+  // 调试/诊断：可用于确认补丁是否生效（不影响游戏）。
+  var info = { applied: applied.slice() };
+  try { G.__CM_COMPAT_APPLIED__ = applied.slice(); } catch (e) { }
+  try {
+    if (typeof window !== 'undefined' && window.__CM_COMPAT__ === undefined) window.__CM_COMPAT__ = info;
+  } catch (e) { }
+})();
