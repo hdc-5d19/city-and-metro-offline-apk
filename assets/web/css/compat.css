@@ -1,0 +1,310 @@
+/* 城市与地铁离线版 · 兼容与横竖屏适配样式
+ * 只影响旧 WebView 或手机横屏开始界面，不改变桌面/现代浏览器的正常布局。
+ */
+
+/* 手机横屏：开始界面内容较高，原游戏在 412px 以下高度会裁掉“退出”和页脚。
+ * 这里压缩布局并允许纵向滚动，保证四个主按钮都可点。 */
+@media (max-width: 1024px) and (max-height: 520px) and (orientation: landscape) and (pointer: coarse),
+       (max-width: 760px) and (max-height: 520px) and (orientation: landscape) {
+  #screen.start {
+    place-items: start center;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px 0 6px;
+  }
+  #screen.start .start-wrap {
+    margin: 0 auto;
+    width: min(460px, calc(100vw - 160px));
+    padding-bottom: 10px;
+  }
+  #screen.start .start-title {
+    font-size: clamp(26px, 8vh, 38px);
+    white-space: nowrap;
+  }
+  #screen.start .title-deco {
+    height: 18px;
+    margin: 2px 0 10px;
+  }
+  #screen.start .start-menu {
+    gap: 7px;
+  }
+  #screen.start .start-btn {
+    height: 42px;
+    font-size: 15px;
+    padding: 0 12px;
+  }
+  #screen.start .start-btn > .ico {
+    width: 20px;
+    height: 20px;
+  }
+  #screen.start .start-btn .sub {
+    font-size: 11px;
+  }
+  #screen.start .start-learn {
+    margin-top: 8px;
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+  #screen.start .start-foot {
+    margin-top: 8px;
+    font-size: 10.5px;
+    line-height: 1.5;
+  }
+  #screen.start .start-corner {
+    top: 8px;
+    right: 10px;
+  }
+  #screen.start .start-corner .corner-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+  }
+}
+
+/* 极矮横屏（如系统栏占去高度后约 300px）进一步收紧，仍可滚动查看页脚。 */
+@media (max-width: 1024px) and (max-height: 340px) and (orientation: landscape) and (pointer: coarse),
+       (max-width: 760px) and (max-height: 340px) and (orientation: landscape) {
+  #screen.start .start-title {
+    font-size: clamp(23px, 7.5vh, 30px);
+  }
+  #screen.start .title-deco {
+    height: 14px;
+    margin: 1px 0 7px;
+  }
+  #screen.start .start-menu {
+    gap: 5px;
+  }
+  #screen.start .start-btn {
+    height: 38px;
+    font-size: 14px;
+  }
+  #screen.start .start-learn {
+    margin-top: 6px;
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+  #screen.start .start-foot {
+    margin-top: 6px;
+    font-size: 10px;
+    line-height: 1.4;
+  }
+}
+
+/* 旧 WebView（Chromium 83）不支持 flex gap：仅在检测到不支持时给开始菜单补间距。 */
+.cm-noflexgap #screen.start .start-menu {
+  gap: 0;
+}
+.cm-noflexgap #screen.start .start-menu > * + * {
+  margin-top: 12px;
+}
+
+@media (max-width: 1024px) and (max-height: 520px) and (orientation: landscape) and (pointer: coarse),
+       (max-width: 760px) and (max-height: 520px) and (orientation: landscape) {
+  .cm-noflexgap #screen.start .start-menu > * + * {
+    margin-top: 7px;
+  }
+}
+
+@media (max-width: 1024px) and (max-height: 340px) and (orientation: landscape) and (pointer: coarse),
+       (max-width: 760px) and (max-height: 340px) and (orientation: landscape) {
+  .cm-noflexgap #screen.start .start-menu > * + * {
+    margin-top: 5px;
+  }
+}
+
+
+/* ---------- 手机横屏：让工具切换一眼能找到 ---------- */
+@media (max-width: 1024px) and (max-height: 520px) and (orientation: landscape) and (pointer: coarse),
+       (max-width: 760px) and (max-height: 520px) and (orientation: landscape) {
+  #toolbar { padding: 3px; gap: 2px; }
+  #toolbar .tbtn { height: 48px; padding: 2px 0; gap: 1px; }
+  #toolbar .tbtn .ico { width: 20px; height: 20px; }
+  #toolbar .tbtn .lb { display: block; font-size: 10px; line-height: 1.15; }
+  #cm-cancel-tool { color: var(--accent); background: var(--accent-soft); }
+  #cm-cancel-tool .lb { display: block; }
+}
+
+/* ---------- 旧内核上的满意度/地铁圈窗口：全屏显示（旧内核不支持独立 translate，
+   原先靠 translate 居中的弹窗会整体偏到右下角；构建时已改成 transform，这里再让它
+   在横屏手机上铺满可用区域，和地铁芯窗口一致） ---------- */
+@media (max-width: 1024px) and (max-height: 520px) and (orientation: landscape) and (pointer: coarse),
+       (max-width: 760px) and (max-height: 520px) and (orientation: landscape) {
+  .vx-app {
+    width: var(--view-width, 100vw);
+    height: var(--view-height, 100vh);
+    left: var(--view-left, 0px);
+    top: var(--view-top, 0px);
+    transform: none;
+    border-radius: 0;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* 地铁圈/居民满意度页的可见关闭按钮（侧栏的“回到城市”在矮横屏会被滚出屏幕）。 */
+.cm-app-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--vx-line, var(--line));
+  border-radius: 999px;
+  background: var(--surface-solid);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(16, 32, 56, 0.12);
+  pointer-events: auto;
+}
+.cm-app-close:active { transform: scale(0.96); }
+.cm-app-close .cm-x { font-size: 18px; line-height: 1; font-weight: 500; }
+
+/* ---------- 满意度/地铁圈侧栏：横屏手机上显示文字标签 ----------
+   原版在窄窗口把侧栏收成 64px 纯图标；手机横屏全屏后其实有空间，
+   显示“首页 / 关注的人 / 市民故事 / 导航 / 满意度 / 探索 / 回到城市”更好认。 */
+@media (max-width: 1024px) and (max-height: 520px) and (orientation: landscape) and (pointer: coarse),
+       (max-width: 760px) and (max-height: 520px) and (orientation: landscape) {
+  .vx-app { grid-template-columns: 132px minmax(0, 1fr); }
+  .vx-app.side-open { grid-template-columns: 132px minmax(0, 1fr) minmax(0, 1fr); }
+  .vx-app .vx-rail { align-items: stretch; padding: 8px; gap: 2px; overflow-y: auto; }
+  .vx-app .vx-logo { display: none; }
+  .vx-app .vx-nav { justify-content: flex-start; padding: 8px 10px; font-size: 13.5px; gap: 8px; min-height: 38px; }
+  .vx-app .vx-exit { margin-top: auto; padding: 8px 10px; font-size: 13px; gap: 8px; min-height: 38px; }
+  .vx-app .vx-nav > span:not(.ico), .vx-app .vx-exit > span:not(.ico) { display: inline; }
+  .vx-app .vx-rail .grow { display: none; }
+}
+@media (max-width: 1024px) and (max-height: 340px) and (orientation: landscape) and (pointer: coarse),
+       (max-width: 760px) and (max-height: 340px) and (orientation: landscape) {
+  .vx-app .vx-nav { min-height: 34px; padding: 6px 8px; font-size: 12.5px; }
+  .vx-app .vx-exit { min-height: 34px; padding: 6px 8px; font-size: 12px; }
+}
+
+/* ---------- 旧 WebView 不支持 flex gap 时，补齐最容易看出来的间距 ----------
+   由 compat.js 实测检测到不支持 flex gap 时给 html 加 .cm-noflexgap；
+   现代浏览器不会命中这些规则。 */
+.cm-noflexgap .cluster > * + * { margin-left: 3px; }
+.cm-noflexgap .daypill > * + * { margin-left: 9px; }
+.cm-noflexgap .pill .v > * + * { margin-left: 4px; }
+.cm-noflexgap .speed > * + *,
+.cm-noflexgap .jumps > * + * { margin-left: 2px; }
+.cm-noflexgap .br-dock > * + * { margin-left: 8px; }
+.cm-noflexgap #toolbar .tbtn .ico { margin-bottom: 1px; }
+.cm-noflexgap .vx-app .vx-nav > .ico,
+.cm-noflexgap .vx-app .vx-exit > .ico { margin-right: 8px; }
+.cm-noflexgap .vx-app .vx-ht > * + * { margin-left: 10px; }
+.cm-noflexgap .vx-app .cm-app-close > * + * { margin-left: 4px; }
+
+/* ---------- 手机横屏：主工具栏挪到右侧竖向侧栏 ----------
+   用户反馈：建站时底部的“建设/车站/换乘通道…”选项条与主工具栏叠在一起，
+   左下角的地铁芯/满意度圆按钮也被选项条盖住。
+   处理：主工具栏整组移到右侧，做成两列三行的竖向侧栏；
+        底部选项条缩到“圆按钮”和“侧栏”之间，圆按钮和工具栏都完整可见。 */
+@media (max-width: 1024px) and (max-height: 520px) and (orientation: landscape) and (pointer: coarse),
+       (max-width: 760px) and (max-height: 520px) and (orientation: landscape) {
+  /* 右侧两列三行的工具栏 */
+  #toolbar {
+    left: auto;
+    right: calc((var(--view-right, 0px) + var(--safe-right, 0px) + 8px) / var(--uiz, 1));
+    bottom: calc((var(--view-bottom, 0px) + var(--safe-bottom, 0px) + 10px) / var(--uiz, 1));
+    transform: none;
+    display: grid;
+    grid-template-columns: repeat(2, 50px);
+    grid-auto-flow: row;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 16px;
+    align-items: center;
+    justify-items: center;
+  }
+  #toolbar.hidden { transform: translateY(16px); }
+  #toolbar .tind { display: none !important; }
+  #toolbar .tbtn {
+    width: 50px;
+    height: 38px;
+    padding: 1px 0;
+    gap: 0;
+    border-radius: 11px;
+  }
+  #toolbar .tbtn .ico { width: 20px; height: 20px; }
+  #toolbar .tbtn .lb { display: block; font-size: 10px; line-height: 1.1; }
+  #toolbar .tbtn.on {
+    color: #fff;
+    background: var(--grad);
+    box-shadow: 0 4px 12px rgba(29, 88, 209, 0.28);
+  }
+  #toolbar .tbtn[data-tip="拆除"].on {
+    background: linear-gradient(135deg, #ff7676, #d92e2e);
+    box-shadow: 0 4px 12px rgba(224, 49, 49, 0.3);
+  }
+
+  /* 底部选项条：从左侧圆按钮右边开始，到右侧工具栏左边结束 */
+  #buildStack {
+    left: calc((var(--view-left, 0px) + var(--safe-left, 0px) + 110px) / var(--uiz, 1));
+    right: calc((var(--view-right, 0px) + var(--safe-right, 0px) + 112px) / var(--uiz, 1));
+    width: auto;
+    max-width: none;
+    transform: none;
+    bottom: calc((var(--view-bottom, 0px) + var(--safe-bottom, 0px) + 10px) / var(--uiz, 1));
+    max-height: calc((var(--view-height, 100vh) - var(--mobile-hud-bottom, 90px) - 18px) / var(--uiz, 1));
+    align-items: center;
+  }
+  #buildStack.hidden { transform: translateY(12px); }
+  #buildStack #toolopts { width: 100%; }
+  #buildStack #draftbar { max-width: 100%; }
+}
+
+/* 矮一点时再压缩工具栏按钮，保证整个侧栏在顶部 HUD 之下、不被顶栏盖住 */
+@media (max-width: 1024px) and (max-height: 330px) and (orientation: landscape) and (pointer: coarse),
+       (max-width: 760px) and (max-height: 330px) and (orientation: landscape) {
+  #toolbar { grid-template-columns: repeat(2, 46px); }
+  #toolbar .tbtn { width: 46px; height: 32px; }
+  #toolbar .tbtn .ico { width: 17px; height: 17px; }
+  #toolbar .tbtn .lb { font-size: 9px; }
+}
+@media (max-width: 1024px) and (max-height: 300px) and (orientation: landscape) and (pointer: coarse),
+       (max-width: 760px) and (max-height: 300px) and (orientation: landscape) {
+  #toolbar { grid-template-columns: repeat(2, 44px); }
+  #toolbar .tbtn { width: 44px; height: 29px; }
+  #toolbar .tbtn .ico { width: 15px; height: 15px; }
+  #toolbar .tbtn .lb { font-size: 8.5px; }
+}
+
+/* 侧栏按钮用“实际像素除以 --uiz”定义尺寸：
+   在“极小”(0.72) 下仍保持 42×34 左右的实际大小，字和图标不会缩到看不清、按不到。
+   工具栏本身留在右侧，不随界面整体缩放继续变小。 */
+@media (max-width: 1024px) and (max-height: 520px) and (orientation: landscape) and (pointer: coarse),
+       (max-width: 760px) and (max-height: 520px) and (orientation: landscape) {
+  #toolbar {
+    grid-template-columns: repeat(2, calc(42px / var(--uiz, 1)));
+    gap: calc(2px / var(--uiz, 1));
+    padding: calc(4px / var(--uiz, 1));
+  }
+  #toolbar .tbtn {
+    width: calc(42px / var(--uiz, 1));
+    height: calc(34px / var(--uiz, 1));
+    padding: calc(1px / var(--uiz, 1)) 0;
+  }
+  #toolbar .tbtn .ico { width: calc(18px / var(--uiz, 1)); height: calc(18px / var(--uiz, 1)); }
+  #toolbar .tbtn .lb { font-size: calc(9px / var(--uiz, 1)); }
+}
+@media (max-width: 1024px) and (max-height: 330px) and (orientation: landscape) and (pointer: coarse),
+       (max-width: 760px) and (max-height: 330px) and (orientation: landscape) {
+  #toolbar { grid-template-columns: repeat(2, calc(40px / var(--uiz, 1))); }
+  #toolbar .tbtn { width: calc(40px / var(--uiz, 1)); height: calc(32px / var(--uiz, 1)); }
+  #toolbar .tbtn .ico { width: calc(16px / var(--uiz, 1)); height: calc(16px / var(--uiz, 1)); }
+  #toolbar .tbtn .lb { font-size: calc(8.5px / var(--uiz, 1)); }
+}
+@media (max-width: 1024px) and (max-height: 300px) and (orientation: landscape) and (pointer: coarse),
+       (max-width: 760px) and (max-height: 300px) and (orientation: landscape) {
+  #toolbar { grid-template-columns: repeat(2, calc(38px / var(--uiz, 1))); }
+  #toolbar .tbtn { width: calc(38px / var(--uiz, 1)); height: calc(30px / var(--uiz, 1)); }
+  #toolbar .tbtn .ico { width: calc(15px / var(--uiz, 1)); height: calc(15px / var(--uiz, 1)); }
+  #toolbar .tbtn .lb { font-size: calc(8px / var(--uiz, 1)); }
+}

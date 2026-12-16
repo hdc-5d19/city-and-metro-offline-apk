@@ -1,0 +1,28 @@
+# 构建产物（Release 不提交 APK）
+build/
+dist/
+*.apk
+*.aab
+*.idsig
+
+# 签名密钥与密码：绝不提交
+keystore/
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+keystore.properties
+*.properties
+
+# 本机环境/编辑器和系统文件
+.env
+.env.*
+local.properties
+.DS_Store
+.idea/
+.vscode/
+
+# 依赖与临时文件
+node_modules/
+*.log

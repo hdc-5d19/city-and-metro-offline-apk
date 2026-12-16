@@ -1,0 +1,21 @@
+城市与地铁 v3.2 离线 APK · 兼容性修改说明
+================================================
+
+本 APK 的 assets/web 由原仓库 v3.2（提交 ffeb5cb）复制而来，除以下兼容性补丁外未改动游戏玩法/数据：
+- 新增 js/compat.js、js/compat-ui.js、css/compat.css，并在 index.html 中先于游戏脚本加载；
+  js/tile-worker.js 在 importScripts 其它脚本前加载 compat.js。
+- 为旧版 Android WebView（Chromium 83，不支持 ??= / ||=）把 js/fleet.js 的 3 处 ??=、
+  js/sim.js 的 1 处 ||= 改写为等价的 if 赋值。只改语法，不改逻辑。
+- 为 Chromium 83 补齐缺失的 JS/DOM/Canvas 能力：Object.hasOwn、Array/String.at、
+  findLastIndex/findLast、String.replaceAll、Element.replaceChildren、Canvas roundRect
+  （主线程、Worker、OffscreenCanvas、Path2D）。这些都是等价 polyfill；现代浏览器上不生效。
+- 把 css/style.css 中的 inset 声明改写为等价的 top/right/bottom/left，把 100dvh 降级为 100vh
+  （WebView 中系统栏不伸缩，两者等价）。
+- 把 9 处独立 translate 属性声明（Chromium 104 才支持）折算进等价的 transform，修复满意度/地铁芯
+  弹窗在 Chromium 83 上整体偏移到右下角的问题。
+- 强制横屏，并在横屏矮窗口时压缩开始界面、允许纵向滚动（css/compat.css）。
+- 手机横屏工具栏显示文字标签，并在当前工具不是“选择”时显示“取消”按钮；点击满意度入口直接进入居民满意度页，并给满意度页加“关闭”按钮、全屏显示与侧栏文字标签（js/compat-ui.js + css/compat.css）。
+- 应用户要求新增“界面大小 → 极小”档位（0.72）：只改 js/ui.js 的选项、js/settings.js 的紧凑缩放映射和 index.html 的首屏缩放保护。
+- 因旧 WebView 不支持 flex gap，检测到后补开始菜单、顶栏日期/时间、底部圆按钮、满意度侧栏和工具栏的关键间距；其余布局按原游戏样式。
+- 主工具栏从底部移到右侧竖向侧栏（两列三行）；底部选项条缩到左下角圆按钮与右侧工具栏之间，避免三者互相遮挡（css/compat.css + js/compat-ui.js）。
+原仓库文件仍保存在离线网页包和 GitHub 源仓库中。详细改动见 README.md。
