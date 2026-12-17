@@ -79,9 +79,30 @@
     },
   };  let TH = THEMES.light, GROUND = TH.ground, PAL = TH.pal;
 
+  // v3.2.7：按机型启用 720p 低分辨率触屏机预设——直接读 UA 里的机型名/型号（如荣耀 Play 5T：NZA-AL00 / HONOR Play 5T）
+  // 新增机型只需往 LOWRES_MODELS 里加一条正则
+  const LOWRES_MODELS = [/Play\s*5T/i, /NZA-[A-Z0-9]+/i];
+  function deviceModel() {
+    try {
+      const ua = navigator.userAgent || '';
+      const m = ua.match(/Android\s+[\d.]+;\s*([^;)]+?)(?:\s+Build\/|\))/);
+      return m ? m[1].trim() : '';
+    } catch (e) { return ''; }
+  }
+  function lowResTouch() {
+    try {
+      const ua = navigator.userAgent || '', model = deviceModel();
+      if (LOWRES_MODELS.some(function (re) { return re.test(model) || re.test(ua); })) return true;
+      if (window.CM_DEVICE_MODEL && LOWRES_MODELS.some(function (re) { return re.test(String(window.CM_DEVICE_MODEL)); })) return true;
+    } catch (e) {}
+    return false;
+  }
   function Renderer(canvas) {
     this.cv = canvas; this.ctx = canvas.getContext('2d');
     this.dpr = 1; this.w = 0; this.h = 0;
+    // v3.2.6：动态分辨率（见 adaptResolution）——baseDpr 是屏幕期望的像素密度，resScale 是当前画质调节系数
+    this.baseDpr = 0; this.resScale = 1; this._res = { ema: 0.016, busy: 0, calm: 0, step: 0, lock: 0 };
+    this.deviceModel = deviceModel(); this.lowRes = lowResTouch();
     this.cam = { cx: 30, cy: 40, zoom: 13, tz: 13, anchor: null, view: 0, t: 0, under: 0, tu: 0, fly: null };
     this.ground = new Map(); this.iso = new Map(); this.cachePx = 0;
     this.overview = null; this.overviewStale = true; this.overviewAt = 0;
@@ -678,14 +699,42 @@
     this.heatKey = ''; this._cgBmp = null;
     if (this.game) this.renderOverview(); else this.overviewStale = true;
   };
+  // v3.2.6 性能：动态分辨率。帧间隔持续偏高时把主画布的像素密度逐级调低（1 → 0.85 → 0.7 → 0.6 → 0.5 倍），
+  // 帧率恢复后再逐级升回；只改画布内部像素数，逻辑坐标（this.w / this.h）与界面布局不变。
+  // 依赖 dpr 的缓存（车站图层、标注合成层、拥堵位图、字形图集）在切档时一并作废重建。
+  const RES_STEPS = [1, 0.85, 0.7, 0.6, 0.5];
+  Renderer.prototype.setCanvasDpr = function (dpr) {
+    this.dpr = dpr;
+    this.cv.width = Math.round(this.w * dpr); this.cv.height = Math.round(this.h * dpr);
+    this.cv.style.width = this.w + 'px'; this.cv.style.height = this.h + 'px';
+    this._mLayer = null; this._lblLayer = null; this._cgBmp = null;
+  };
   Renderer.prototype.resize = function () {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const base = Math.min(2, window.devicePixelRatio || 1);
     const w = window.innerWidth, h = window.innerHeight;
-    if (w === this.w && h === this.h && dpr === this.dpr) return;
+    if (w === this.w && h === this.h && base === this.baseDpr && this.resScale === RES_STEPS[this._res.step]) return;
+    // 屏幕或窗口变化时回到起始档位重新自适应（720p 级触屏机从 0.85 档起步）
+    const startStep = this.lowRes ? 1 : 0;
+    const step = base === this.baseDpr ? this._res.step : startStep;
     this.dropThemeStash();
-    this.dpr = dpr; this.w = w; this.h = h;
-    this.cv.width = Math.round(w * dpr); this.cv.height = Math.round(h * dpr);
-    this.cv.style.width = w + 'px'; this.cv.style.height = h + 'px';
+    this.baseDpr = base; this.w = w; this.h = h;
+    this._res.step = step; this.resScale = RES_STEPS[step]; this._res.lock = performance.now() + (this.lowRes ? 500 : 1200);
+    this.setCanvasDpr(base * this.resScale);
+  };
+  Renderer.prototype.adaptResolution = function (dt) {
+    if (!(dt > 0)) return;
+    const r = this._res, now = performance.now(), g = this.game;
+    r.ema += (Math.min(0.25, dt) - r.ema) * 0.12;
+    if (now < r.lock) return;
+    if (!g || g.pending || g.jumping) { r.busy = 0; r.calm = 0; return; }
+    const step = Math.min(0.1, dt);
+    if (r.ema > 1 / 38) { r.busy += step; r.calm = 0; } else if (r.ema < 1 / 56) { r.calm += step; r.busy = Math.max(0, r.busy - step); } else { r.busy = Math.max(0, r.busy - step * 0.5); r.calm = Math.max(0, r.calm - step * 0.5); }
+    const gfx = CM.Settings ? CM.Settings.get('gfx') : 'auto';
+    const minStep = gfx === 'high' ? Math.min(2, RES_STEPS.length - 1) : RES_STEPS.length - 1;
+    // 720p 级触屏机：降档判据更灵敏（0.4 s）；回升最多到 0.85 档，避免在 2 核 A75 上反复于满分辨率与降档间抖动
+    const busyNeed = this.lowRes ? 0.4 : 0.6, topStep = this.lowRes ? 1 : 0, lockMs = this.lowRes ? 700 : 900;
+    if (r.busy > busyNeed && r.step < minStep) { r.step++; r.busy = 0; r.calm = 0; r.lock = now + lockMs; this.resScale = RES_STEPS[r.step]; this.setCanvasDpr(this.baseDpr * this.resScale); }
+    else if (r.calm > 2.4 && r.step > topStep) { r.step--; r.busy = 0; r.calm = 0; r.lock = now + lockMs; this.resScale = RES_STEPS[r.step]; this.setCanvasDpr(this.baseDpr * this.resScale); }
   };
 
   // ---------------- 相机 ----------------
@@ -3065,6 +3114,7 @@
     this.frame++; this.time += dt; this.dt = dt;
     this.adaptDetail(dt);
     this.resize();
+    this.adaptResolution(dt);
     const ctx = this.ctx, dpr = this.dpr, g = this.game;
     if (!g) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = U.rgb(TH.bg); ctx.fillRect(0, 0, this.cv.width, this.cv.height); return; }
     if (g.preview && this.layer !== 'none') this.layer = 'none';   // 开始界面背景没有交通模型，不画分析图层
@@ -4171,7 +4221,17 @@
     if (this._fl && this._flKey === key) return this._fl;
     const P = model.live.per[p], B = model.B, n = fa.names.length;
     const tot = new Float64Array(n * n), met = new Float64Array(n * n), node = new Float64Array(n);
-    for (let a = 0; a < B; a++) {
+    // v3.2.5：交通结果快照里的期望线只保留非零对（flowSparse）；尚未生成快照时退回读原始稠密矩阵
+    if (P.flowSparse) {
+      const fs = P.flowSparse, fi = fs.idx, ft = fs.tot, fm = fs.met;
+      for (let q = 0; q < fi.length; q++) {
+        const k = fi[q], a = (k / B) | 0, b = k - a * B, da = fa.blk[a], db = fa.blk[b];
+        if (da < 0 || db < 0) continue;
+        const t = ft[q], m = fm[q], f = mode === 'metro' ? m : (mode === 'car' ? t - m : t);
+        node[da] += f;
+        if (da !== db) { tot[da * n + db] += f; met[da * n + db] += m; }
+      }
+    } else for (let a = 0; a < B; a++) {
       const da = fa.blk[a]; if (da < 0) continue;
       for (let b = 0; b < B; b++) {
         const db = fa.blk[b]; if (db < 0) continue;

@@ -9,11 +9,20 @@
 ## 下载
 
 - 安装包与电脑离线包请看 **[Releases](https://github.com/hdc-5d19/city-and-metro-offline-apk/releases/latest)**。
-- 最新版本：**v3.2.4**（`versionCode 36`；游戏内容仍为 v3.2）。
+- 最新版本：**v3.3.0**（`versionCode 41`；游戏内容仍为 v3.2）。
 - 仓库不提交 APK / 离线 ZIP；这些文件放 Releases，仓库只放可修改的工程和说明。
 - 校验值见每个 Release 的 `SHA256SUMS.txt`。
 
-## 这个版本做了什么
+## 最新版本概览（v3.2.5 → v3.3.0）
+
+- **v3.3.0**：方式选择 `odOrigin` 改用 Rust 编译的 WebAssembly 内核（`assets/web/js/od-kernel.js`，失败自动回退 JS），数值与 JS 版逐位一致，单次 iterate 预热后约快 14–17%，主线程与 OdPool 工作线程均已接入。
+- **v3.2.8**：`fexp` 查表指数、直线距离复用、目的 p 循环展开、临时数组复用与局部标量累加；月度指标与 v3.2.7 偏差约 0.00023%（< 0.01%）。
+- **v3.2.7**：荣耀 Play 5T（NZA-AL00）720p 触屏机专项预设，起始 0.85 倍像素密度并限制回升档位。
+- **v3.2.6**：动态分辨率，帧间隔偏高时逐级降低主画布内部像素密度。
+- **v3.2.5**：算法层优化：Logit 两次 exp 合并、选站权重查表、top-240 候选、月度汽车行程表复用、交通快照只存非零对、2 核线程预算还给道路线程。
+- 更细的版本说明见各 Release 与 [CHANGELOG.md](CHANGELOG.md)。
+
+## v3.2.4 改动回顾
 
 - **强制横屏**（`sensorLandscape`），适配 720p 级别横屏手机。
 - **旧 WebView 兼容**：针对 Android 10 等旧系统常见的 Chromium 83 WebView，补齐缺失 API、降级语法和部分 CSS（`translate` / `inset` / `dvh` 等）；这是最初“能进去但开不了局”的主要原因。

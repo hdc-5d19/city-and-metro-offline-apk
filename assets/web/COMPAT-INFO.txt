@@ -27,3 +27,18 @@
   · js/compat.js：补齐所有 TypedArray.prototype.at（Chromium 83 没有），并让 metro.js 的拆分区间直接用下标取累计长度最后一项。
   · css/compat.css：触屏设备去掉 backdrop-filter、换实色；隐藏元素里的动画暂停。
 原仓库文件仍保存在离线网页包和 GitHub 源仓库中。详细改动见 README.md 与 PERFORMANCE.md。
+
+- 算法层性能优化（v3.2.5，不改变玩法、地图数据或存档格式）：
+  · js/sim.js odOrigin：pMc 与 qH 共用同一次 Math.exp（hubK 常量在函数开头算一次）；选站权重 exp(−stTheta·dc) 改为 257 项线性插值查表（相对误差 ~1e-5，表挂在函数对象上，主线程与工作线程各自缓存）。
+  · js/sim.js demandOrigin：候选超过 240 个时用最小堆选 top-240（O(nc log 240)）再排序，替代对全部候选的 O(nc log nc) 排序。
+  · js/sim.js solveGen：fullSkim（所有有人起点的汽车行程表重算）只在线网或路网变化后做一次；月度常规结算只重算有汽车需求的起点。
+  · js/sim.js finishTraffic 的 copy：交通结果快照不再整块复制 desTot/desMetro（8 时段两份约 54 MB），改为压缩的 flowSparse 非零对；js/render.js flowList 优先读稀疏表（无快照时仍读原稠密矩阵）。
+  · js/sim.js workerPlan：2 核设备原先把线程预算留空一份（总线程 2−1=1，全给道路）；v3.2.5 在 2 核时给道路 2 个线程，月结耗时约 −10%（逐块合并，结果不变）。
+
+- 运行时帧率优化（v3.2.6，只改 js/render.js）：
+  · 新增 Renderer.adaptResolution(dt) 与 setCanvasDpr(dpr)：用帧间隔的指数滑动平均做判据（>1/38 s 持续 0.6 s 降一档，<1/56 s 持续 2.4 s 升一档，每次调档后锁定 0.9 s），
+    渲染倍率档位 [1, 0.85, 0.7, 0.6, 0.5]；“高质量”只允许降到 0.7；月结/跳月 pending 时不调档。
+  · 若窗口尺寸或屏幕 devicePixelRatio 变化，resize() 会回到 1 倍重新自适应。
+  · 切档时主画布按新 dpr 重建（逻辑尺寸 this.w×this.h 不变），依赖 dpr 的车站图层 _mLayer、标注合成层 _lblLayer、拥堵位图 _cgBmp 置空重建，字形图集按既有 dpr 签名自动重建。
+  · 参考存档稳态实测（无头 SwiftShader，2 核）：中位帧间隔 50–100 ms → 33–50 ms，FPS 约 13 → 21（+60%）。
+- 720p 低分辨率触屏机专项预设（v3.2.7，只改 js/render.js）：新增 deviceModel()/lowResTouch()（读 UA 机型/型号，正则表 LOWRES_MODELS=[/Play\s*5T/i,/NZA-[A-Z0-9]+/i]，另支持 window.CM_DEVICE_MODEL 覆盖）→ Renderer.lowRes，Renderer.deviceModel 记录机型；resize() 起始档 1（0.85）、初始锁 500 ms；adaptResolution() 降档判据 0.4 s、回升封顶 step 1、切档锁 700 ms。
