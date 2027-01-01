@@ -8,7 +8,7 @@
   CM.Impact = Impact;
   const WALK = CFG.walk.maxAccessM / CFG.CELL_M;   // 步行 15 分钟约 4.5 格
 
-  // 运营费用口径（与 Economy.day 相同）：开通前后全网车站的日运营费；列车车公里在对照结果中（carKm）
+  // 运营费用口径与 Economy.day 相同。开通前后取各自的车站日运营费和加权车厢公里。
   Impact.opsInputs = function (g, beforeC, afterC) {
     const oi = g.econ.opsIndex(g.clock.y);
     const sd = C => g.econ.stationDailyOps(C, g.clock.y);
@@ -29,10 +29,10 @@
   // 沿线直达的通勤：起点小区与终点小区分别靠近本次线路上的不同车站（通勤需求表 t[0]）
   function directCommute(model, stations) {
     const od = model.od; if (!od || !od.t || !stations.length) return null;
-    const Z = model.Z, near = new Int32Array(Z).fill(-1);
-    for (let z = 0; z < Z; z++) {
+    const Z = model.Z, N = Z + (model.fn?.list?.length || 0), near = new Int32Array(N).fill(-1);
+    for (let z = 0; z < N; z++) {
       let best = WALK, k = -1;
-      for (let i = 0; i < stations.length; i++) { const d = U.dist(model.zCx[z], model.zCy[z], stations[i].x, stations[i].y); if (d < best) { best = d; k = i; } }
+      for (let i = 0; i < stations.length; i++) { const d = U.dist(z<Z?model.zCx[z]:model.fn.nx[z], z<Z?model.zCy[z]:model.fn.ny[z], stations[i].x, stations[i].y); if (d < best) { best = d; k = i; } }
       near[z] = k;
     }
     let tot = 0, direct = 0;
@@ -42,7 +42,7 @@
       for (let k = od.start[z]; k < od.start[z + 1]; k++) {
         const d = od.dest[k], v = t0[k] || 0; if (!(v > 0)) continue;
         tot += v;
-        if (d < Z && near[d] >= 0 && near[d] !== near[z]) direct += v;
+        if (d < N && near[d] >= 0 && near[d] !== near[z]) direct += v;
       }
     }
     return tot > 0 ? { share: direct / tot, trips: direct } : null;
@@ -60,7 +60,7 @@
       car: b.car - a.car,
       cong0: a.congAM != null ? a.congAM : a.cong, cong1: b.congAM != null ? b.congAM : b.cong,
       fare: ((b.fare || 0) - (a.fare || 0)) / 10000,
-      ops: ((b.carKm || 0) - (a.carKm || 0)) * CFG.ops.carKmCost * ops.oi + ops.st1 - ops.st0,
+      ops: CM.Economy.trainOps(b, ops.oi) - CM.Economy.trainOps(a, ops.oi) + ops.st1 - ops.st0,
       induced: Math.max(0, (b.indM || 0) - (a.indM || 0)),
       carAll: a.car || 0,
     };

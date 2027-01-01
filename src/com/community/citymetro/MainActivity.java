@@ -620,11 +620,11 @@ public class MainActivity extends Activity {
         if (noticeDialog != null && noticeDialog.isShowing()) return;
         AlertDialog.Builder b = new AlertDialog.Builder(this);
         b.setTitle("非官方离线版说明");
-        b.setMessage("这是《城市与地铁》v3.2 的个人离线打包版，非官方，仅供个人非商业使用。\n\n"
+        b.setMessage("这是《城市与地铁》v3.8.0 的个人离线打包版，非官方，仅供个人非商业使用。\n\n"
                 + "原作者：VinsonFung\n"
                 + "在线版：city-and-metro.pages.dev\n"
                 + "源码：github.com/VinsonFung/city-and-metro\n\n"
-                + "本版强制横屏，并为旧版系统 WebView 做了兼容补丁；不改变玩法、地图数据与存档格式。"
+                + "本版强制横屏，为旧版系统 WebView 做了兼容补丁并加入低内存设备性能优化；不改变玩法、地图数据与存档格式。"
                 + "完整说明与许可在“离线版说明”和游戏内“设置 → 关于”中。");
         b.setPositiveButton("知道了", null);
         b.setNeutralButton("离线版说明", new DialogInterface.OnClickListener() {

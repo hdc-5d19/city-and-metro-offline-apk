@@ -127,7 +127,7 @@
     grant: function () {
       const P = pen('grant');
       const box = function (x, label, sub, cls) { return P.rect(x, 58, 62, 46, 'sk-ink', cls || 'sk-paper') + P.caption(x + 2, 59, 58, 22, label, 'sk-b sk-compact') + P.caption(x + 2, 81, 58, 22, sub, 'sk-muted'); };
-      let s = box(6, '基础额度', '城市与年代') + P.text(74, 86, '×', 'sk-t sk-b') + box(82, '财力', '城市经济') + P.text(150, 86, '×', 'sk-t sk-b') + box(158, '满意度', '乘客评价', 'sk-home') + P.text(226, 86, '×', 'sk-t sk-b') + box(234, '任务', '完成或未完成');
+      let s = box(6, '基础额度', '城市与年代') + P.text(74, 86, '×', 'sk-t sk-b') + box(82, '财力', '城市经济') + P.text(150, 86, '×', 'sk-t sk-b') + box(158, '满意度', '乘客评价', 'sk-home') + P.text(226, 86, '×', 'sk-t sk-b') + box(234, '信誉', '政府合同');
       s += P.text(160, 30, '每月拨款 =', 'sk-t sk-b sk-accent');
       s += P.circle(189, 140, 14, 'sk-ink', 'sk-gold') + P.line(182, 137, 184, 137, 'sk-ink', 0.3) + P.line(194, 137, 196, 137, 'sk-ink', 0.3) + '<path class="sk-ink" d="M182 144 Q189 150 196 144"/>';
       s += P.caption(207, 125, 108, 34, '满意度越高拨款越多');
@@ -294,6 +294,7 @@
   const stadiumB = function (P, cx, y) { return '<path class="sk-ink sk-stone-s" d="M' + (cx - 66) + ' ' + y + 'q0 -36 66 -36t66 36z"/><path class="sk-ink sk-green-s" d="M' + (cx - 40) + ' ' + y + 'q0 -16 40 -16t40 16z"/>' + P.line(cx - 66, y, cx + 66, y, 'sk-ink', 0.5); };
   const spark = function (x, y, r) { let d = ''; for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; d += 'M' + (x + Math.cos(a) * r * 0.35).toFixed(1) + ' ' + (y + Math.sin(a) * r * 0.35).toFixed(1) + 'L' + (x + Math.cos(a) * r).toFixed(1) + ' ' + (y + Math.sin(a) * r).toFixed(1); } return '<path class="sk-spark" d="' + d + '"/>'; };
   const TRAIT_ART = {
+    dualCity: function (P) { return towerB(P, 24, 92, 28, 52) + towerB(P, 56, 92, 22, 34, 'sk-home') + towerB(P, 238, 92, 30, 62, 'sk-stone') + towerB(P, 272, 92, 24, 40) + dash(160, 18, 160, 152, 'sk-dash-bad') + P.line(14, 118, 148, 118, 'sk-ink', 0.5) + P.line(172, 118, 306, 118, 'sk-ink', 0.5) + G('tr-a-run', P.train(30, 96, 70)) + P.train(200, 96, 60) + sign(P, 136, 118) + sign(P, 184, 118) + G('tr-a-pulse', P.arrow(124, 66, 196, 66, 'sk-ink')); },
     cityLink: function (P) { return '<path class="sk-water" d="M138 84h44v52h-44z"/><path class="sk-wave" d="M146 104q7 -5 14 0t14 0"/>' + towerB(P, 34, 84, 26, 40, 'sk-stone') + towerB(P, 68, 84, 24, 28, 'sk-home') + towerB(P, 226, 84, 24, 34, 'sk-home') + towerB(P, 258, 84, 28, 46, 'sk-stone') + ground(P, 84, 14, 138) + ground(P, 84, 182, 306) + dash(160, 24, 160, 78, 'sk-dash-bad') + tube(P, 118, 24, 296) + G('tr-a-run', P.train(90, 108, 64)); },
     conserve: function (P) { return '<rect class="sk-zone" x="14" y="24" width="292" height="88" rx="10"/>' + domeB(P, 34, 112, 52, 38) + gable(P, 98, 112, 24, 26) + gable(P, 126, 112, 24, 34) + gable(P, 154, 112, 24, 24) + P.rect(190, 56, 18, 56, 'sk-ink', 'sk-stone') + P.poly([[186, 56], [199, 34], [212, 56]], 'sk-ink', 'sk-gold', true) + gable(P, 222, 112, 26, 30) + gable(P, 254, 112, 26, 24) + ground(P, 112) + tube(P, 130, 30, 290); },
     guard: function (P) { return pagodaB(P, 160, 112, 4) + tree(P, 92, 112) + tree(P, 232, 112, 8) + '<ellipse class="sk-guard" cx="160" cy="112" rx="86" ry="20"/>' + ground(P, 112) + tube(P, 134, 50, 270); },
@@ -304,6 +305,9 @@
     reclaim: function (P) { return '<path class="sk-water" d="M0 96h320v74h-320z"/><path class="sk-wave" d="M230 118q8 -5 16 0t16 0M60 140q8 -5 16 0t16 0M180 150q8 -5 16 0t16 0"/>' + P.poly([[8, 96], [150, 96], [176, 122], [8, 122]], 'sk-ink', 'sk-home', true) + dash(150, 96, 262, 96) + dash(262, 96, 262, 122) + dash(176, 122, 262, 122) + towerB(P, 34, 96, 24, 42) + towerB(P, 70, 96, 22, 28) + craneB(P, 150, 96, 54) + G('tr-a-sway', P.poly([[272, 92], [312, 92], [304, 104], [278, 104]], 'sk-ink', 'sk-stone', true) + P.line(286, 92, 262, 74, 'sk-ink', 0.3)); },
     newDistrict: function (P) { return towerB(P, 56, 124, 28, 34) + towerB(P, 96, 124, 30, 56) + towerB(P, 136, 124, 34, 82) + towerB(P, 180, 124, 30, 58, 'sk-home') + craneB(P, 228, 124, 90) + G('tr-a-pulse', P.arrow(36, 108, 36, 50, 'sk-accent-s')) + ground(P, 124); },
     relocate: function (P) { let o = ''; for (let i = 0; i < 5; i++) o += P.house(22 + i * 19, 112 - (i % 2) * 15, 1); for (let i = 0; i < 4; i++) o += P.house(30 + i * 20, 86 - (i % 2) * 8, 0.9); return o + G('tr-a-pulse', P.arrow(138, 90, 196, 90, 'sk-accent-s') + P.arrow(138, 112, 196, 112, 'sk-accent-s')) + towerB(P, 214, 124, 26, 70) + towerB(P, 246, 124, 26, 46, 'sk-home') + towerB(P, 278, 124, 24, 58) + ground(P, 124); },
+    // 产业集群（v3.2）：三个各有厂房和小中心的镇，镇内短箭头来回，镇与镇之间一条地铁把几个中心连起来
+    cluster: function (P) { return factoryB(P, 14, 100) + towerB(P, 78, 100, 16, 30, 'sk-home') + factoryB(P, 118, 100) + towerB(P, 182, 100, 16, 40, 'sk-home') + factoryB(P, 222, 100) + towerB(P, 286, 100, 16, 26, 'sk-home') + ground(P, 100)
+      + G('tr-a-pulse', '<path class="sk-accent-s" d="M30 112q24 10 48 0M134 112q24 10 48 0M238 112q24 10 48 0"/>') + tube(P, 128, 20, 300); },
     transition: function (P) { return factoryB(P, 26, 120) + G('tr-a-pulse', P.arrow(120, 90, 182, 90, 'sk-accent-s')) + towerB(P, 200, 120, 26, 74) + towerB(P, 232, 120, 28, 50, 'sk-home') + tree(P, 276, 120, 10) + tree(P, 298, 120, 8) + ground(P, 120); },
     finance: function (P) {
       const office = P.rect(38, 68, 76, 54, 'sk-ink', 'sk-paper') + P.poly([[30, 68], [76, 42], [122, 68]], 'sk-ink', 'sk-stone', true)
@@ -334,8 +338,17 @@
     foresight: function (P) { return P.line(14, 118, 200, 118, 'sk-ink', 0.5) + G('tr-a-run', P.train(24, 96, 70)) + sign(P, 156, 118) + '<rect class="sk-ghost" x="208" y="46" width="28" height="72"/><rect class="sk-ghost" x="244" y="70" width="26" height="48"/><rect class="sk-ghost" x="276" y="58" width="24" height="60"/>' + P.line(200, 118, 310, 118, 'sk-thin', 0.5) + G('tr-a-pulse', spark(226, 30, 14)) + P.line(190, 118, 190, 84, 'sk-ink', 0.3) + '<path class="sk-metro-f" d="M190 84l16 5-16 6z"/>'; },
     landBoom: function (P) { return P.poly([[30, 132], [290, 132], [270, 108], [50, 108]], 'sk-ink', 'sk-green', true) + P.house(92, 92, 1.2) + P.rect(160, 54, 44, 26, 'sk-ink', 'sk-paper') + P.text(182, 72, '¤¤¤', 'sk-t sk-b', 'middle') + P.line(182, 80, 182, 108, 'sk-ink', 0.3) + G('tr-a-pulse', P.arrow(226, 104, 276, 34, 'sk-bad-s')); },
   };
-  // 插画：use 为机制名，seed 让不同城市的笔触略有差别；没有专门插画的机制不显示
-  CM.Sketch.traitArt = function (use, seed) { const fn = TRAIT_ART[use]; return fn ? wrap('', fn(pen('tr' + use + seed))) : ''; };
+  // 新机制尚未提供专图时，用城市与轨道作底图，避免特色卡片空白。
+  function citySketch(P) {
+    return tree(P, 32, 114, 12) + towerB(P, 56, 114, 32, 50, 'sk-home') +
+      towerB(P, 98, 114, 30, 76) + towerB(P, 140, 114, 40, 58, 'sk-stone') +
+      towerB(P, 190, 114, 26, 82) + towerB(P, 226, 114, 34, 44, 'sk-home') +
+      tree(P, 284, 114, 10) + ground(P, 114) + tube(P, 126, 22, 298);
+  }
+  CM.Sketch.traitArt = function (use, seed) {
+    const draw = Object.prototype.hasOwnProperty.call(TRAIT_ART, use) ? TRAIT_ART[use] : citySketch;
+    return wrap('', draw(pen('tr' + use + seed)));
+  };
 
   // ---------------- 图文分页 ----------------
   // slides：[{ sketch, title, lines: [...], note }]；← → 键翻页，Esc 关闭；最后一页按钮为「完成」

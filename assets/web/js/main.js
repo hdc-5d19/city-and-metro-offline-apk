@@ -85,8 +85,9 @@
           reveal();
           if (!R.game) return;
           R.warm(800);
+          const before = R.frame;
           const until = performance.now() + 800;
-          while (request === themeRequest && R.game && !R.sharpReady() && !document.hidden && performance.now() < until) {
+          while (request === themeRequest && R.game && (R.frame === before || !R.sharpReady()) && !document.hidden && performance.now() < until) {
             await new Promise(function (resolve) { setTimeout(resolve, 0); });
             if (request === themeRequest) R.render(0, ui);
           }
@@ -134,32 +135,34 @@
     if (CM.Follow) CM.Follow.stop(true);
     if (CM.Tutorial) CM.Tutorial.detach();
     if (CM.game && CM.game !== g && CM.game.model) CM.game.model.retired = true;   // 旧进度的交通求解不再占用工作线程
+    CM.Economy.bindGame(g);
     CM.game = g;
     if (CM.Fleet) CM.Fleet.ensure(g, isNew);   // 车队（v2.5）：新局的既有线路与旧存档按当前运营所需建立车队，并接入模拟
+    R.closeSceneError();
     R.setGame(g);
     CM.releaseGeos();
     showMenuBg(false);
     CM.agents.reset();
-    tools.tool = 'select'; tools.chain = null; tools.bends = []; tools.pointMode = ''; tools.lineChoice = 'new';
-    tools.newLineColor = null; tools.newLineSpeed = null; tools.newLineSys = null; tools.stationMode = 'station'; tools.linkFrom = null; tools.linkWidth = 'std'; tools.platForm = null; tools.clearMeasure();
-    tools.drag = tools.ptr = tools.cursor = tools.hover = tools.hint = tools.snapPt = tools.mouse = tools.portalHover = null;
-    tools.lineLock = false; tools.keys.clear(); tools.keyMods = {};
-    tools.resetTouches();
-    ui.setTooltip(null); R.cv.style.cursor = '';
+    tools.resetForGame(); R.cv.style.cursor = '';
     ui.attachGame(g);
     // 新开局随后要显示简报：载入卡片直接换成简报，不先关掉界面层（v2.3：以前会露出一帧游戏界面再盖上，看起来闪一下）
     const briefNext = isNew && !g.tutorial && CM.DATA.briefing && ui.showBriefing;
-    if (!briefNext) ui.closeScreen();
+    if (!briefNext && (g.tutorial || !CM.Trans)) ui.closeScreen();
     const mp = CM.curMap(), cam = mp.cam || { cx: CFG.W / 2, cy: CFG.H / 2, zoom: 18 };
-    R.cam.cx = cam.cx; R.cam.cy = cam.cy; R.cam.zoom = R.cam.tz = cam.zoom; R.cam.view = 1; R.cam.t = 1; R.cam.under = R.cam.tu = 0; R.cam.anchor = null; R.cam.fly = null;
+    R.cam.cx = cam.cx; R.cam.cy = cam.cy; R.cam.zoom = R.cam.tz = cam.zoom; R.cam.view = R.cam.t = R.use3D() && CM.Settings.get('mapView') === '3d' ? 1 : 0; R.cam.under = R.cam.tu = 0; R.cam.anchor = null; R.cam.fly = null; R.cam.tween = null;
+    R.cam.yaw = R.cam.tyaw = 0;
+    R.resetView3D(); R.cam.pitch = R.cam.tpitch;
+    ui.updateViewButton();
+    R.computeTransform();
     g.setSpeed(0);
+    if (!briefNext && !g.tutorial) CM.Trans?.enterCity(ui);
     if (g.tutorial && CM.Tutorial) {
       if (isNew) ui.doAutosave(); else ui.markSaved(g, Date.now());
       CM.Tutorial.attach(ui, g);
     } else if (isNew) {
       ui.doAutosave();
-      // 开局简报：这座城市当时的交通格局（东京为接管银座线）；关闭后打开任务面板
-      const tip = function () { ui.toast('游戏已暂停：先规划线路，再按' + (CM.Keys.hint('pause') ? ' ' + CM.Keys.hint('pause') + ' 或' : '') + ' ▶ 开始。', 'info', { label: '怎么玩？', fn: function () { ui.openPage('guide', 'start', { root: true }); } }); ui.openPage('tasks', null, { root: true }); };
+      // 开局简报：这座城市当时的交通格局（东京为接管银座线），由玩家自行选择是否进入城市发展
+      const tip = function () { ui.toast('游戏已暂停：先规划线路，再按' + (CM.Keys.hint('pause') ? ' ' + CM.Keys.hint('pause') + ' 或' : '') + ' ▶ 开始。', 'info', { label: '怎么玩？', fn: function () { ui.openPage('guide', 'start', { root: true }); } }); };
       if (CM.DATA.briefing && ui.showBriefing) ui.showBriefing(tip); else tip();
     } else {
       ui.markSaved(g, Date.now());
@@ -173,6 +176,7 @@
       if (!g.backupFailed) ui.doAutosave();
     }
     ui.renderToolbar();
+    if (!R.cam.view && CM.Settings.get('mapView') === '3d') R.fallback2D(true);
   }
   // 驱动开局 / 读档生成器：等待工作线程时让出主线程，普通步骤按短时间片推进。
   // 地图配置切换后暂停旧进度的模拟与绘制；失败时恢复旧地图、货币及进度。
@@ -201,6 +205,7 @@
   function runLoad(mapId, message, makeGen, isNew, what) {
     if (loading) return;   // 包括尚未开始的延时任务，防止快速重复点击启动两次载入
     mapId = CM.MAPS[mapId] ? mapId : 'gz';
+    const previousPack = CM.LandmarkPacks?.snapshot();
     const prev = CM.game;
     const job = loading = { gen: null, timer: null, waitAt: null, reported: -1, reportedLabel: null, mapId: CM.mapId, prevRetired: prev && prev.model && prev.model.retired };
     if (prev && prev.model) prev.model.retired = true;
@@ -216,6 +221,7 @@
     const step = function () {
       if (loading !== job) return;
       clearTimeout(job.timer);
+      if (document.hidden) { job.suspended = true; return; }
       try {
         if (job.geoError) throw job.geoError;
         if (!job.gen) {
@@ -231,11 +237,12 @@
           if (r.done) {
             job.gen = null;
             if (CM.CarPool && CM.CarPool.onReq === job.resume) CM.CarPool.onReq = null;
-            ui.finishLoading(function () {
+            const enter = function () {
               if (loading !== job) { if (r.value.model) r.value.model.retired = true; return; }
               const release = job.releaseGeo; job.releaseGeo = null; end();
               try { start(r.value, isNew); } finally { release?.(); }
-            });
+            };
+            ui.finishLoading(() => CM.LandmarkPacks ? CM.LandmarkPacks.whenReady(mapId, enter) : enter());
             return;
           }
           if (r.value === CM.SIM_WAIT) {
@@ -249,14 +256,17 @@
             return;
           }
           job.waitAt = null;
-          if (performance.now() - t0 >= 8) { job.timer = setTimeout(step, 0); return; }
+          if (performance.now() - t0 >= (budget.small ? 5 : 8)) { job.timer = setTimeout(step, 0); return; }
         }
       } catch (e) {
         try { if (job.gen) job.gen.return(); } catch (closeError) { console.error(closeError); }
         end();
         if (!prev) CM.MenuBg.run(true);
         if (e && e.code === 'LOAD_TIMEOUT') for (const pool of [CM.SkimPool, CM.OdPool, CM.CarPool, CM.DemandPool]) if (pool) pool.fail('载入计算长时间未响应');
-        CM.useMap(job.mapId || 'gz');
+        if (prev) CM.LandmarkPacks?.restore(previousPack, prev.mapId);
+        else CM.LandmarkPacks?.clear();
+        if (prev) CM.useMap(job.mapId);
+        else CM.useMenuMap();
         CM.releaseGeos();
         if (prev && CM.game === prev) {
           if (prev.model) prev.model.retired = job.prevRetired;
@@ -268,6 +278,7 @@
     };
     job.resume = function () { if (loading === job) { clearTimeout(job.timer); job.timer = setTimeout(step, 0); } };
     const queue = function () { if (loading === job) job.timer = setTimeout(step, Math.max(60, (ui._zoomUntil || 0) - performance.now())); };
+    CM.LandmarkPacks?.load(mapId);
     CM.holdGeo(mapId).then(function () {
       if (loading !== job) { CM.unholdGeo(mapId); return; }
       job.releaseGeo = () => { job.releaseGeo = null; CM.unholdGeo(mapId); };
@@ -298,6 +309,7 @@
   CM.endGame = function () {
     ui._slotLoadRequest = null;
     cancelLoad();
+    CM.LandmarkPacks?.clear();
     if (CM.CarPool) CM.CarPool.onReq = null;
     if (CM.Soundscape) CM.Soundscape.reset();
     ui.clearCelebrations(); ui.clearToasts(); ui._nav = null;
@@ -309,7 +321,7 @@
     if (CM.CityLink) CM.CityLink.clear();
     if (CM.Follow) CM.Follow.stop(true);
     if (CM.Tutorial) CM.Tutorial.detach();
-    CM.useMap('gz');   // 开始界面背景是广州
+    CM.useMenuMap();
     CM.releaseGeos();
     ui.closeSearch();
     if (CM.NetMap) CM.NetMap.close();
@@ -320,59 +332,147 @@
     CM.agents.reset();
     showMenuBg(true);
     // 清掉游戏里的视图状态：分析图层、选中与高亮、建设工具、相机飞行与缩放锚点、地下视图、特效
-    ui.layer = 'none'; R.layer = 'none'; R.heatKey = ''; R.layerFade = 0;
+    ui.layer = 'none'; R.layer = 'none'; R.heatKey = ''; R.resetLayerFade();
     ui.selection = null; ui.highlightLine = null; ui.multi = null;
-    tools.tool = 'select'; tools.chain = null; tools.bends = []; tools.pointMode = ''; tools.drag = null; tools.ptr = null; tools.hover = null; tools.keys.clear(); tools.resetTouches();
-    R.cv.style.cursor = '';
-    R.setGame(null);
+    tools.resetForGame(); R.cv.style.cursor = '';
+    R.closeSceneError(); R.setGame(null);
     R.fx = [];
     R.render(0, ui);
     clearTimeout(workerReleaseTimer);
     workerReleaseTimer = setTimeout(releaseIdleWorkers, 500);
   };
 
-  let last = performance.now(), fpsAcc = 0, fpsN = 0, lastTimePaint = -1e9;
-  let idleN = 0, uiDt = 0, inputAt = 0;
-  for (const ev of ['pointermove', 'pointerdown', 'wheel', 'keydown']) window.addEventListener(ev, function () { inputAt = performance.now(); }, { capture: true, passive: true });
+  let last = performance.now(), lastTimePaint = -1e9;
+  // 只计实际绘制的帧。换城、切档和标签页恢复到前台后重新取样。
+  let sampleStart = 0, previousPaint = 0;
+  const intervals = [];
+  function recordPaint(t) {
+    const canvas = R.v3?.shown ? R.v3.cv : R.cv;
+    const stats = R.stats, width = canvas.width, height = canvas.height;
+    stats.backend = R.p3 ? 'WebGL 2' : '2D';
+    if (width !== stats.width || height !== stats.height || t - previousPaint > 2000) {
+      sampleStart = previousPaint = t; intervals.length = 0;
+      stats.width = width; stats.height = height; stats.fps = stats.p95Ms = 0;
+      ui.updateRenderStats();
+      return;
+    }
+    intervals.push(t - previousPaint);
+    previousPaint = t;
+    const elapsed = t - sampleStart;
+    if (elapsed < 1000) return;
+    stats.fps = intervals.length * 1000 / elapsed;
+    intervals.sort((a, b) => a - b);
+    stats.p95Ms = intervals[Math.ceil(intervals.length * 0.95) - 1];
+    sampleStart = t; intervals.length = 0;
+    ui.updateRenderStats();
+  }
+  const budget = CM.frameBudget = new CM.FrameBudget();
+  let uiDt = 0, inputAt = 0, gestureAt = -Infinity, agentDt = 0;
+  function resetFrameClock() {
+    budget.reset(); last = inputAt = performance.now();
+    uiDt = agentDt = 0; gestureAt = -Infinity; R.lastFrameMs = null;
+    lastTimePaint = -1e9; mapDt = 0;
+    if (!document.hidden) {
+      CM.resumeWorkers?.();
+      // 一些手机在页面冻结期间已恢复画布，未补发 contextrestored。
+      if (R.contextLost) R.recoverContext();
+      R.restore3D?.();
+      if (loading) { loading.waitAt = null; if (loading.suspended) { loading.suspended = false; loading.resume(); } }
+      if (CM.game?.jumping) CM.game.jumping.pollAt = 0;
+    } else if (!loading && CM.game && !CM.game.pending && !CM.game.jumping) {
+      CM.game.model.trimBackground?.();
+    }
+    if (document.hidden && budget.touch && CM.game) {
+      R.dropThemeStash(); R.evict((R.cacheLimit?.() ?? CFG.perf.cacheMaxPx) * .5, R.frame);
+      CM.Analysis?.release?.(R);
+    }
+  }
+  document.addEventListener('visibilitychange',resetFrameClock);
+  window.addEventListener('pageshow', resetFrameClock);
+  for (const ev of ['pointermove', 'pointerdown', 'wheel', 'keydown']) window.addEventListener(ev, function (e) {
+    inputAt = performance.now();
+    if (ev !== 'pointermove' || e.buttons) gestureAt = inputAt;
+    if (ev === 'pointerdown' || ev === 'keydown') ui.lastActionAt = inputAt;
+  }, { capture: true, passive: true });
+  let mapDt = 0, wasCovered = false, wasSettling = false, displayDirty = false;
+  // 设置页遮住底图时也要应用分辨率和视角变化。多次通知合并为一帧。
+  CM.Settings.on(key => {
+    if (key === 'gfx') R.v3?.refreshSamples();
+    displayDirty = true;
+  });
+  function cameraBusy() {
+    const c = R.cam;
+    return c.t !== c.view || c.under !== c.tu || c.zoom !== c.tz ||
+      Math.abs(c.tyaw - c.yaw) > .0001 || Math.abs(c.tpitch - c.pitch) > .001 ||
+      !!(c.fly || c.tween || tools.ptr || tools.pinch || tools.drag || tools.keys?.size);
+  }
   const isStill = function (g, t) {
-    return g.speed === 0 && !g.jumping && !g.pending && !g.draft && !R.interacting && t - inputAt > 600 && !waiting && !R.warmUntil && !R.stats.pendingVisible
-      && !(R.fx && R.fx.length) && !R.hl && !R.cam.fly && !R.overviewJob && !CM.Follow.active() && !CM.Tutorial.active();
+    return g.speed === 0 && !g.jumping && !g.pending && !g.draft?.liveSnap && !budget.active && !cameraBusy() && t - inputAt > 600 && !waiting && !R.warmUntil && !R.layerTransition && !R.stats.pendingVisible && !(R.layerFade > 0 && R.layerFade < 1)
+      && !(R.fx && R.fx.length) && !R.hl && !R.cam.fly && !R.cam.tween && !(R.p3 && (R.v3?.modelsPending || R.v3?.stats?.walks?.pending)) && !R.overviewJob && !CM.Follow.active() && !CM.Tutorial.needsFrame();
   };
   function frame(t) {
     requestAnimationFrame(frame);
     const workStarted = performance.now();
     R.frameWorkStart = workStarted;
-    const dt = Math.min(0.25, Math.max(0, (t - last) / 1000));
+    const dt = Math.min(0.1, Math.max(0, (t - last) / 1000));
     last = t;
     // 新进度载入中（地图数据已切换到新城市）：暂停模拟与绘制，画面停在载入界面下的最后一帧
-    if (loading) return;
+    if (document.hidden || loading || R.scenePaused || R.contextLost) return;
     const g = CM.game;
+    if (g && CM.StationStudio?.active?.()) {
+      // 设计器覆盖全屏，底图、手势和引导休眠。原有求解可继续，不推进游戏时钟。
+      budget.begin(t, gestureAt, false);
+      try { g.update(0); } catch (e) { console.error(e); }
+      agentDt = uiDt = 0;
+      return;
+    }
+    let simulated = 0;
     if (g) {
+      budget.begin(t, gestureAt, !!(R.interacting || tools.ptr || tools.pinch || tools.keys?.size || R.cam.fly || R.cam.tween));
       try { g.update(dt); } catch (e) { console.error(e); }
-      try { CM.agents.update(dt, g, R); } catch (e) { console.error(e); }
+      simulated = performance.now() - workStarted;
+      const parked = isStill(g,t);
+      agentDt += dt;
+      if (!parked || agentDt >= .098) {
+        try { CM.agents.update(parked ? Math.min(agentDt,.1) : dt, g, R); } catch (e) { console.error(e); }
+        agentDt = 0;
+      }
       try { CM.Follow.tick(dt); } catch (e) { console.error(e); }
       try { CM.Tutorial.tick(dt); } catch (e) { console.error(e); }
       try { tools.tick(dt); } catch (e) { console.error(e); }
     } else return;
-    // 推进或月结时降低地图重绘频率，状态和输入仍走正常的界面循环。
-    const overlay = CM.NetMap && CM.NetMap.isOpen();
-    const paintInterval = (g.jumping || g.pending) ? CFG.perf.jumpRenderMs : 0;
-    const hold = overlay || (paintInterval && t - lastTimePaint < paintInterval);
-    // 静止画面降频（v2.5 性能）：暂停、没有操作、没有待补的地图块和动画时每 6 帧才重绘一次，把 CPU 与 GPU 省下来
-    const still = !hold && isStill(g, t);
-    idleN = still ? idleN + 1 : 0;
-    const paint = !hold && (!still || idleN % 6 === 0);
-    if (paint) { lastTimePaint = t; try { R.render(dt, ui); } catch (e) { console.error(e); } }
+    // 只在完全遮住地图时停画，退出覆盖界面及结算结束后立即补一帧。
+    const covered = !g || !!g.jumping || CM.NetMap?.isOpen?.() ||
+      (!waiting && !ui.screen.classList.contains('hidden') && ui.screen.lastElementChild?.classList.contains('settings') &&
+        !displayDirty && !cameraBusy());
+    const resumed = (wasCovered || wasSettling && !g?.pending) && !covered;
+    wasSettling = !!g?.pending;
+    wasCovered = !!covered;
+    const still = !covered && isStill(g,t);
+    const busy = !covered && (resumed || displayDirty || cameraBusy() || R.interacting || waiting || R.warmUntil || R.layerTransition ||
+      t - inputAt < 350 || R.fx?.length || R.hl || CM.Follow.active() || CM.Tutorial.needsFrame());
+    const interval = covered ? 0 : g.pending && !budget.active && !busy ? (CFG.perf.settlementRenderMs || 120) :
+      budget.cadence(still, !!g.draft, ui.roadFlow?.animate, busy);
+    const paint = !covered && (!interval || t - lastTimePaint + .6 >= interval);
+    mapDt = covered ? 0 : Math.min(.1, mapDt + dt);
+    const paintDt = busy ? dt : mapDt;
+    if (paint) {
+      displayDirty = false; R.pacedFrame = interval > 0 || resumed;
+      lastTimePaint = t; mapDt = 0;
+    }
+    if (paint) { try { R.render(paintDt, ui); if (!R.scenePaused && !R.contextLost) recordPaint(t); } catch (e) { if (R.is3D()) R.fail3D(e); else R.suspendScene(e); } }
     // 界面与环境音是低优先级任务：镜头移动时约 20 次/秒，其余时间每帧（dt 累计，不丢时间）
     uiDt += dt;
-    if (!R.interacting || uiDt >= 0.05) {
+    if (uiDt >= (still ? .098 : covered && g ? .05 : R.interacting ? .05 : 0)) {
       try { CM.Soundscape.tick(uiDt); } catch (e) { console.error(e); }
       try { ui.tick(uiDt); } catch (e) { console.error(e); }
       uiDt = 0;
     }
-    if (paint) R.noteFrameTime(performance.now() - workStarted);   // 暂停期间的空帧不计入画质自适应
-    fpsAcc += dt; fpsN++;
-    if (fpsAcc > 1) { R.stats.fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
+    if (paint) {
+      const ms = performance.now() - workStarted;
+      if (!still && !g.pending && !g.jumping) budget.finish(ms, simulated);
+      R.noteFrameTime(ms);
+    }
   }
   // 月结可能跨多帧。阻止修改存档状态的界面操作插入尚未提交的账目。
   for (const ev of ['click', 'input', 'change', 'submit', 'keydown']) {
@@ -392,12 +492,17 @@
     }, true);
   }
   window.addEventListener('beforeunload', function () { if (!loading && CM.game && !ui.isSaved()) ui.doAutosave(); });
-  window.addEventListener('resize', function () { R.resize(); });
+  window.addEventListener('resize', function () { R.resize(); displayDirty = true; });
 
   R.resize();
   R.cam.zoom = R.cam.tz = 17; R.cam.view = 1; R.cam.t = 1;
   requestAnimationFrame(frame);
   showMenuBg(true);
-  CM.Save.init().then(function () { ui.showStart(); }, function () { ui.showStart(); });
-  setTimeout(function () { if (CM.prewarmThumbs) CM.prewarmThumbs(document.documentElement.dataset.theme); }, 1500);
+  const startMenu = function () {
+    ui.showStart();
+    window.dispatchEvent(new Event('metro-ready'));
+  };
+  CM.Save.init().then(startMenu, startMenu).catch(e => {
+    console.error(e); window.dispatchEvent(new Event('metro-failed'));
+  });
 })(window.CM);

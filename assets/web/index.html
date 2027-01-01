@@ -6,9 +6,9 @@
   <title>城市与地铁</title>
   <meta name="author" content="VinsonFung">
   <meta name="copyright" content="Copyright © 2026 VinsonFung. Non-commercial use only. All rights reserved.">
-  <meta name="offline-compat" content="legacy-webview-chromium-83; forced-landscape; built by community offline wrapper">
-  <meta name="description" content="城市与地铁 v3.2：单人地铁规划与城市经营游戏，有成都、广州—佛山、北京、上海等十九个真实城市剧本和青湾教程。支持简体中文、繁体中文和英语，桌面与手机均可游玩。">
+  <meta name="description" content="城市与地铁 v3.8。可将地铁站厅接入机场和火车站公共大厅，在地下视角查看枢纽内部与连接通道。商圈随街区成长，航站楼与机坪分期启用。在选图和开局简报中预览本城特色交通、车辆及开放年份，可通过地铁芯规划线路和管理运营。可在厦门建设 BRT、广州－佛山铺设有轨电车、上海建设高速磁悬浮。支持 0.5 倍速观察列车，高峰时保持所选倍速。车站设计整合免费装修，地下视图可拉近查看站内结构，观察候车、进出站和换乘人流随客流变化。在发展阶段查看城市故事，按市民需求规划建设。目标可自动推荐或手动追踪，经营挑战完成新故事可获建设专项资金。在地铁圈与市民对话，跟进他们的通勤变化。共线列车沿同一组轨道进站，可在车站设计中选择一岛一侧、双岛和叠层站台，地下站台可设在 B1 至 B4。线路中途可分岔再汇合，闭环线路可指定两座折返站。车站设计支持三维分层预览、换乘路径与改建前后对照。单人地铁规划与城市经营游戏，有厦门、澳门—珠海、首尔、苏州、青岛、广州—佛山等二十四个真实城市剧本和青湾教程。支持简体中文、繁体中文和英语，桌面与手机均可游玩。三维地图采用 WebGL 2 绘制城市与动态交通。可自选区域规划，查看市民需求、城市故事、政府委托与发展历程。居民按职住分布和交通条件选择目的地，可步行、骑行及乘公交接驳，车站可查看客流来源和去向。">
   <meta name="theme-color" content="#eaf1f7">
+  <meta name="offline-compat" content="legacy-webview-chromium-83; forced-landscape; built by community offline wrapper">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <script>
     // 首帧即应用主题，避免浅色闪烁
@@ -18,20 +18,61 @@
       if (t !== 'light' && t !== 'dark') t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       document.documentElement.setAttribute('data-theme', t);
       var z = s && Number(s.uiScale) > 0 && isFinite(Number(s.uiScale)) ? Number(s.uiScale) : 1;
-      if (z !== 0.72 && window.matchMedia && window.matchMedia('(max-width: 760px), (max-width: 1024px) and (max-height: 520px) and (pointer: coarse)').matches) z = Math.max(0.85, z * 0.9);
+      if (window.matchMedia && window.matchMedia('(max-width: 760px), (max-width: 1024px) and (max-height: 520px) and (pointer: coarse)').matches) z = Math.max(0.75, z * 0.8);
       document.documentElement.style.setProperty('--uiz', String(z));
     })();
   </script>
-  <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/compat.css">
+  <style>
+    #boot { position:fixed; top:0; right:0; bottom:0; left:0; inset:0; z-index:2147483646; display:grid; place-items:center; overflow:auto; isolation:isolate; font:14px system-ui,"Microsoft YaHei",sans-serif; color:#f4fbff; background:radial-gradient(ellipse at 50% 44%,#173655,#08192f 68%,#061325); transition:opacity .28s; }
+    #boot::before { content:""; position:absolute; top:0; right:0; bottom:0; left:0; inset:0; z-index:-1; -webkit-mask-image:radial-gradient(ellipse,#000,transparent 85%); background:linear-gradient(90deg,#6dbcf409 1px,transparent 1px),linear-gradient(#6dbcf409 1px,transparent 1px); background-size:42px 42px; mask-image:radial-gradient(ellipse,#000,transparent 85%); }
+    #boot .boot-center { box-sizing:border-box; padding:24px 0; text-align:center; width:min(78vw,410px); }
+    #boot img { width:clamp(60px,14vh,104px); height:auto; filter:drop-shadow(0 5px 24px #3ca7ec55); animation:boot-arrive .6s ease-out both; }
+    #boot h1 { font-size:clamp(24px,6vw,38px); margin:8px auto 0; font-weight:800; line-height:1.35; color:white; letter-spacing:.09em; }
+    #boot small { display:block; font:600 11px/2.3 system-ui; color:#a8caeb; letter-spacing:.31em; }
+    #boot .boot-line { position:relative; height:5px; margin:clamp(32px,7vh,66px) 5px 19px; background:#39516d; border-radius:6px; }
+    #boot .boot-line::after { content:""; position:absolute; top:-5px; right:-7px; bottom:-5px; left:-7px; inset:-5px -7px; background:radial-gradient(circle at center,#0c2038 0 3px,#daeeff 3.5px 5.5px,transparent 6px) center/20% 100% repeat-x; }
+    #boot .boot-done { position:relative; width:var(--loaded,0%); height:100%; border-radius:6px; background:linear-gradient(90deg,#2ca3fe,#68ffe7); transition:width .22s ease; box-shadow:0 0 12px #63f5ea66; }
+    #boot .boot-train { position:absolute; right:-13px; bottom:7px; width:36px; height:13px; border-radius:3px 10px 3px 3px; background:#effaff; border-bottom:3px solid #42cbbc; animation:boot-ride .64s ease-in-out infinite alternate; }
+    #boot .boot-train::before { content:""; position:absolute; top:3px; right:2px; bottom:3px; left:3px; inset:3px 2px 3px 3px; border-radius:1px 5px 1px 1px; background:repeating-linear-gradient(90deg,#203e5b 0 6px,transparent 6px 8px); }
+    #boot .boot-train::after { content:""; position:absolute; top:8px; right:0; width:4px; height:2px; background:#fff; box-shadow:4px 0 8px 2px #fff9; }
+    #boot .boot-label { display:flex; gap:10px; justify-content:space-between; align-items:baseline; line-height:1.6; text-align:left; color:#bfd8f2; }
+    #boot output { color:#72ede0; font-variant-numeric:tabular-nums; }
+    #boot button { margin:18px auto 0; padding:10px 24px; border:0; border-radius:12px; background:#74e7e0; color:#091f36; cursor:pointer; font-weight:700; }
+    #boot [hidden] { display:none; }
+    #boot.ready { opacity:0; pointer-events:none; }
+    @keyframes boot-ride { to { transform:translateY(-1.5px) } }
+    @keyframes boot-arrive { from { opacity:0; transform:translateY(9px) } }
+    @media (prefers-reduced-motion:reduce) { #boot,#boot * { animation:none!important; transition:none!important; } }
+  </style>
 </head>
 <body>
   <canvas id="map" aria-label="城市地图"></canvas>
+  <div id="maplight" aria-hidden="true"></div>
   <div id="menubg" aria-hidden="true"><div class="mbg-cam"><i class="mbg-l"></i><i class="mbg-d"></i></div></div>
-  <div id="app"></div>
-  <noscript>本游戏需要启用 JavaScript。</noscript>
+  <div id="app" inert></div>
+  <noscript><style>#boot,#map,#menubg { display:none }</style>本游戏需要启用 JavaScript。</noscript>
+  <div id="boot">
+    <div class="boot-center">
+      <img src="img/logo-white.png" alt="" width="104" height="104">
+      <h1>城市与地铁</h1><small>CITY AND METRO</small>
+      <div class="boot-line" role="progressbar" aria-label="加载进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="boot-done"><i class="boot-train"></i></div></div>
+      <div class="boot-label"><span role="status">正在加载游戏资源…</span><output>0%</output></div>
+      <button type="button" hidden>重新加载</button>
+    </div>
+  </div>
+  <template id="startup">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/development.css">
+  <link rel="stylesheet" href="css/mobility.css">
+  <link rel="stylesheet" href="css/screens.css">
+  <link rel="stylesheet" href="css/map-shell.css">
+  <link rel="stylesheet" href="css/layers.css">
+  <link rel="stylesheet" href="css/station-studio.css">
+  <link rel="stylesheet" href="css/circle.css">
+  <link rel="stylesheet" href="css/tutorial.css">
+  <link rel="stylesheet" href="css/special-transit.css">
+  <link rel="stylesheet" href="css/compat.css">
   <script src="js/compat.js"></script>
-  <script src="js/compat-ui.js"></script>
   <script src="js/util.js"></script>
   <script src="js/vendor/opencc/cn2t.js"></script>
   <script src="js/vendor/pinyin/pinyin-pro.js"></script>
@@ -41,12 +82,13 @@
   <script src="js/accessibility.js"></script>
   <script src="js/news.js"></script>
   <script src="js/legal.js"></script>
-  <script src="js/geo_gz.js"></script>
+  <script src="js/geo_gz.js" type="application/city-metro-geo"></script>
+  <script src="js/geo-index.js"></script>
   <script src="js/geo.js"></script>
   <script src="js/data_gz.js"></script>
   <script src="js/data_tutorial.js"></script>
   <script src="js/geo_hz.js" type="application/city-metro-geo"></script>
-  <script src="js/geo-index.js"></script>
+  <script src="js/map-tiles.js"></script>
   <script src="js/data_hz.js"></script>
   <script src="js/geo_hk.js" type="application/city-metro-geo"></script>
   <script src="js/data_hk.js"></script>
@@ -82,6 +124,16 @@
   <script src="js/data_cq.js"></script>
   <script src="js/geo_cd.js" type="application/city-metro-geo"></script>
   <script src="js/data_cd.js"></script>
+  <script src="js/geo_qd.js" type="application/city-metro-geo"></script>
+  <script src="js/data_qd.js"></script>
+  <script src="js/geo_xm.js" type="application/city-metro-geo"></script>
+  <script src="js/data_xm.js"></script>
+  <script src="js/geo_mz.js" type="application/city-metro-geo"></script>
+  <script src="js/data_mz.js"></script>
+  <script src="js/geo_se.js" type="application/city-metro-geo"></script>
+  <script src="js/data_se.js"></script>
+  <script src="js/geo_su.js" type="application/city-metro-geo"></script>
+  <script src="js/data_su.js"></script>
   <script src="js/terminals.js"></script>
   <script src="js/traits.js"></script>
   <script src="js/maps.js"></script>
@@ -89,11 +141,20 @@
   <script src="js/eventfx.js"></script>
   <script src="js/data_eras.js"></script>
   <script src="js/facility.js"></script>
+  <script src="js/facility-access.js"></script>
+  <script src="js/lifemap-cn.js"></script>
+  <script src="js/lifemap-east.js"></script>
+  <script src="js/lifemap-west.js"></script>
+  <script src="js/life.js"></script>
   <script src="js/eras.js"></script>
   <script src="js/city.js"></script>
   <script src="js/metro.js"></script>
+  <script src="js/hub-sites.js"></script>
+  <script src="js/hub-links.js"></script>
+  <script src="js/station-design.js"></script>
+  <script src="js/station-flow.js"></script>
   <script src="js/road-kernel.js"></script>
-  <script src="js/od-kernel.js"></script>
+  <script src="js/mobility.js"></script>
   <script src="js/sim.js"></script>
   <script src="js/bgnet.js"></script>
   <script src="js/economy.js"></script>
@@ -103,16 +164,49 @@
   <script src="js/citylink.js"></script>
   <script src="js/simplan.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/urban.js"></script>
+  <script src="js/development-needs.js"></script>
+  <script src="js/development-stories.js"></script>
+  <script src="js/development.js"></script>
   <script src="js/milestones.js"></script>
   <script src="js/sim-stamp.js"></script>
   <script src="js/traffic-cache.js"></script>
   <script src="js/save.js"></script>
-  <script src="js/render.js"></script>
+  <script src="js/road-plan.js"></script>
+  <script src="js/native-mesh.js"></script>
+  <script src="js/native-parcels.js"></script>
+  <script src="js/native-trains.js"></script>
+  <script src="js/native-buildings.js"></script>
+  <script src="js/native-architecture.js"></script>
+  <script src="js/native-estates.js"></script>
+  <script src="js/native-sites.js"></script>
+  <script src="js/vendor/three/three.min.js"></script>
+  <script src="js/models3d.js"></script>
+  <script src="js/models3d-landmarks.js"></script>
+  <script src="js/landmark-index.js"></script>
+  <script src="js/landmark-loader.js"></script>
+  <script src="js/packed-landmarks.js"></script>
+  <script src="js/rail-view.js"></script>
+  <script src="js/actors3d.js"></script>
+  <script src="js/artifact3d.js"></script>
+  <script src="js/render-core.js"></script>
+  <script src="js/site-walks.js"></script>
   <script src="js/sites.js"></script>
+  <script src="js/neighborhoods.js"></script>
+<script src="js/view3d.js"></script>
+  <script src="js/festivals.js"></script>
+  <script src="js/flights3d.js"></script>
+  <script src="js/metro3d.js"></script>
+  <script src="js/groundgl.js"></script>
+  <script src="js/buildings.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/analysis.js"></script>
   <script src="js/scenery.js"></script>
   <script src="js/agents.js"></script>
-  <script src="js/bgtransit.js"></script>
+  <script src="js/ferry-model.js"></script>
+<script src="js/bgtransit.js"></script>
   <script src="js/icons.js"></script>
+  <script src="js/transitions.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/keys.js"></script>
   <script src="js/grid.js"></script>
@@ -123,13 +217,19 @@
   <script src="js/screens.js"></script>
   <script src="js/sketch.js"></script>
   <script src="js/pages.js"></script>
+  <script src="js/development-ui.js"></script>
+  <script src="js/mobility-ui.js"></script>
   <script src="js/corp.js"></script>
   <script src="js/fleet.js"></script>
   <script src="js/impact.js"></script>
   <script src="js/journey.js"></script>
   <script src="js/folks.js"></script>
+  <script src="js/circle-talk.js"></script>
+  <script src="js/circle-life.js"></script>
+  <script src="js/circle.js"></script>
   <script src="js/voices.js"></script>
   <script src="js/takeover.js"></script>
+  <script src="js/special-transit.js"></script>
   <script src="js/opsapp.js"></script>
   <script src="js/todo.js"></script>
   <script src="js/stats.js"></script>
@@ -143,6 +243,158 @@
   <script src="js/v22-ui.js"></script>
   <script src="js/menubg-data.js"></script>
   <script src="js/menubg.js"></script>
+  <script src="js/workspace-ui.js"></script>
+  <script src="js/layers.js"></script>
+  <script src="js/map-shell.js"></script>
+  <script src="js/station-context.js"></script>
+  <script src="js/station-cut.js"></script>
+  <script src="js/station-approaches.js"></script>
+  <script src="js/station-scene.js"></script>
+  <script src="js/hub-view.js"></script>
+  <script src="js/station-preview.js"></script>
+  <script src="js/station-studio.js"></script>
   <script src="js/main.js"></script>
+  <script src="js/compat-ui.js"></script>
+  </template>
+  <script>
+  // 启动期间加载通用资源与当前主题的预览。完整地图由开局和读档按需加载。
+  (() => {
+    const boot = document.getElementById('boot'), track = boot.querySelector('.boot-line');
+    const label = boot.querySelector('[role=status]'), percent = boot.querySelector('output'), retry = boot.querySelector('button');
+    const source = document.getElementById('startup').content;
+    const styles = [...source.querySelectorAll('link[rel=stylesheet]')];
+    const files = [...source.querySelectorAll('script[src]:not([type])')];
+    let lang;
+    try { lang = JSON.parse(localStorage.getItem('cm1.settings') || '{}').language; } catch (_) {}
+    const en = lang === 'en', tw = lang === 'zh-TW';
+    const msg = (cn, trad, english) => en ? english : tw ? trad : cn;
+    if (tw) boot.querySelector('h1').textContent = '城市與地鐵';
+    if (en) { boot.querySelector('h1').textContent = 'City and Metro'; boot.querySelector('small').hidden = true; }
+    track.setAttribute('aria-label', msg('加载进度','載入進度','Loading progress'));
+    label.textContent = msg('正在加载游戏资源…','正在載入遊戲資源…','Loading game resources…');
+    retry.textContent = msg('重新加载','重新載入','Reload');
+    retry.onclick = () => location.reload();
+    const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    const images = ['img/logo-white.png', 'img/logo-navy.png', 'img/menu-bg-light.webp?v=d02e80db4e24f49d', 'img/menu-bg-dark.webp?v=fc4fcf2fa22dd1c2'];
+    const previews = source.querySelectorAll('script[type="application/city-metro-geo"]').length + 1;
+    let total = files.length + images.length + previews + 1 + styles.length; // 每份样式表及菜单就绪各计一次
+    let count = 0, stopped = false, timer, imageTimer;
+    let remaining = images.length + previews, ready = false;
+    const phase = (cn, trad, english) => { if (!stopped) label.textContent = msg(cn, trad, english); };
+    function fail(name) {
+      if (stopped) return;
+      stopped = true; clearTimeout(timer); clearTimeout(imageTimer);
+      label.textContent = msg('加载失败，请检查网络后重试。','載入失敗，請檢查網路後重試。','Loading failed. Check your connection and try again.') + (name ? ' ' + name.split('/').pop().split('?')[0] : '');
+      retry.hidden = false;
+    }
+    function guard() { clearTimeout(timer); timer = setTimeout(() => fail(''),60000); }
+    function loaded(increment = 1) {
+      if (stopped) return;
+      guard();
+      count += increment;
+      const n = Math.floor(count * 100 / total);
+      percent.textContent = n + '%';
+      track.setAttribute('aria-valuenow', n);
+      boot.style.setProperty('--loaded', n + '%');
+      if (count === total) {
+        stopped = true; clearTimeout(timer); clearTimeout(imageTimer);
+        window.removeEventListener('error', onError);
+        label.textContent = msg('加载完成','載入完成','Ready');
+        document.getElementById('app').inert = false;
+        requestAnimationFrame(() => {
+          boot.classList.add('ready');
+          setTimeout(() => boot.remove(), 300);
+          setTimeout(() => {
+            if (window.requestIdleCallback) window.requestIdleCallback(CM.prewarmLastMap, {timeout: 2500});
+            else CM.prewarmLastMap();
+          }, 1500);
+        });
+      }
+    }
+    function onError(e) { if (e.filename && e.filename.includes('/js/')) fail(e.filename); }
+    window.addEventListener('error', onError);
+    window.addEventListener('metro-ready', () => {
+      ready = true;
+      loaded();
+      if (!remaining) return;
+      phase('正在准备地图预览…','正在準備地圖預覽…','Preparing map previews…');
+      // 可选图片在弱网下继续后台下载，不能让一张慢图阻止开局。
+      imageTimer = setTimeout(() => {
+        total -= remaining;
+        remaining = 0;
+        loaded(0);
+      }, 1600);
+    }, {once:true});
+    window.addEventListener('metro-failed', () => fail(''), {once:true});
+    guard();
+    function imageDone() {
+      if (remaining && !stopped) { remaining--; loaded(); }
+    }
+    function warmImage(url, low) {
+      const image = new Image();
+      if (low) image.fetchPriority = 'low';
+      image.onload = image.onerror = imageDone;
+      image.src = url;
+    }
+    function fresh(url) { return url + (url.includes('?') ? '&' : '?') + 'retry=' + Date.now().toString(36); }
+    function style(url, second) {
+      const sheet = document.createElement('link');
+      sheet.rel = 'stylesheet'; sheet.href = url;
+      sheet.onerror = () => {
+        sheet.remove();
+        if (second) fail(url); else style(fresh(url), true);
+      };
+      sheet.onload = () => { loaded(); styled++; start(); };
+      document.head.appendChild(sheet);
+    }
+    // 先并发下载，再按依赖顺序执行。网络错误只重试缺失的文件，避免后续模块在依赖缺失时运行。
+    const urls = files.map(node => node.getAttribute('src'));
+    const main = urls.pop();
+    let styled = 0, next = 0;
+    function start() {
+      if (!stopped && styled === styles.length && next === urls.length) {
+        phase('正在读取本机存档…','正在讀取本機存檔…','Reading local saves…');
+        load(main, true);
+      }
+    }
+    function load(url, last, second) {
+      if (stopped) return;
+      const script = document.createElement('script');
+      script.async = false;
+      script.src = url;
+      script.onerror = () => {
+        script.remove();
+        if (second) fail(url); else load(fresh(url), last, true);
+      };
+      script.onload = () => {
+        if (stopped) return;
+        loaded();
+        if (last) {
+          if (!ready) phase('正在准备主菜单…','正在準備主選單…','Preparing the main menu…');
+          return;
+        }
+        const name = url.split('?')[0];
+        if (name === 'js/geo-index.js') {
+          phase('正在加载城市资料和预览…','正在載入城市資料和預覽…','Loading cities and previews…');
+          for (const pair of Object.values(CM.MAP_PREVIEWS)) warmImage(pair[theme], true);
+        } else if (name === 'js/maps.js') {
+          phase('正在加载模拟和渲染引擎…','正在載入模擬和繪圖引擎…','Loading simulation and graphics…');
+        } else if (name === 'js/ui.js') {
+          phase('正在加载游戏界面…','正在載入遊戲介面…','Loading interface…');
+        }
+        if (++next === urls.length) start(); else load(urls[next], false);
+      };
+      document.head.appendChild(script);
+    }
+    for (const link of styles) style(link.getAttribute('href'), false);
+    for (const url of [...urls, main]) {
+      const link = document.createElement('link');
+      link.rel = 'preload'; link.as = 'script'; link.href = url;
+      document.head.appendChild(link);
+    }
+    for (const url of images) warmImage(url, false);
+    load(urls[0], false);
+  })();
+  </script>
 </body>
 </html>

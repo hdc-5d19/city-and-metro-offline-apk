@@ -213,6 +213,67 @@
     }
   } catch (e) { }
 
+
+  // ---------- v3.8 追加：structuredClone / toSorted / with / Object.groupBy / Promise.withResolvers ----------
+  if (typeof G.structuredClone !== 'function') {
+    (function () {
+      function clone(v, seen) {
+        if (v === null || typeof v !== 'object') return v;
+        if (seen.has(v)) return seen.get(v);
+        var tag = Object.prototype.toString.call(v);
+        if (tag === '[object Date]') return new Date(v.getTime());
+        if (tag === '[object RegExp]') return new RegExp(v.source, v.flags || '');
+        if (typeof ArrayBuffer !== 'undefined' && v instanceof ArrayBuffer) return v.slice(0);
+        if (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView && ArrayBuffer.isView(v)) {
+          if (v instanceof DataView) return new DataView(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength));
+          var C = v.constructor, out = new C(v.length);
+          out.set(v); return out;
+        }
+        if (tag === '[object Map]') { var m = new Map(); seen.set(v, m); v.forEach(function (val, k) { m.set(clone(k, seen), clone(val, seen)); }); return m; }
+        if (tag === '[object Set]') { var st = new Set(); seen.set(v, st); v.forEach(function (val) { st.add(clone(val, seen)); }); return st; }
+        if (Array.isArray(v)) { var a = []; seen.set(v, a); for (var i = 0; i < v.length; i++) a[i] = clone(v[i], seen); return a; }
+        var o = {}; seen.set(v, o);
+        Object.keys(v).forEach(function (k) { o[k] = clone(v[k], seen); });
+        return o;
+      }
+      define(G, 'structuredClone', function structuredClone(v) { return clone(v, new Map()); });
+    })();
+  }
+  if (typeof Array.prototype.toSorted !== 'function') {
+    define(Array.prototype, 'toSorted', function toSorted(cmp) { var a = Array.prototype.slice.call(this); return a.sort(cmp); });
+    define(Array.prototype, 'toReversed', function toReversed() { return Array.prototype.slice.call(this).reverse(); });
+    define(Array.prototype, 'toSpliced', function toSpliced() { var a = Array.prototype.slice.call(this); a.splice.apply(a, arguments); return a; });
+    define(Array.prototype, 'with', function (idx, val) { var a = Array.prototype.slice.call(this); var i = Number(idx); if (i < 0) i += a.length; if (i < 0 || i >= a.length) throw new RangeError('Invalid index'); a[i] = val; return a; });
+  }
+  if (typeof Object.groupBy !== 'function') {
+    define(Object, 'groupBy', function groupBy(items, cb) {
+      var out = Object.create(null), i = 0;
+      for (var it of items) { var k = cb(it, i++); (out[k] || (out[k] = [])).push(it); }
+      return out;
+    });
+  }
+  if (typeof Map.groupBy !== 'function') {
+    define(Map, 'groupBy', function groupBy(items, cb) {
+      var out = new Map(), i = 0;
+      for (var it of items) { var k = cb(it, i++); if (!out.has(k)) out.set(k, []); out.get(k).push(it); }
+      return out;
+    });
+  }
+  // HTML inert 属性（Chrome 102）在旧内核里没有交互屏蔽效果：退化为 pointer-events 控制
+  try {
+    if (typeof HTMLElement !== 'undefined' && !('inert' in HTMLElement.prototype)) {
+      Object.defineProperty(HTMLElement.prototype, 'inert', {
+        configurable: true,
+        get: function () { return this.hasAttribute('inert'); },
+        set: function (v) {
+          if (v) { this.setAttribute('inert', ''); if (!this.__cmInertPE) { this.__cmInertPE = this.style.pointerEvents; this.style.pointerEvents = 'none'; } }
+          else { this.removeAttribute('inert'); if (this.__cmInertPE !== undefined) { this.style.pointerEvents = this.__cmInertPE; this.__cmInertPE = undefined; } }
+        }
+      });
+      note('inert');
+    }
+  } catch (e) { }
+
   // 调试/诊断：可用于确认补丁是否生效（不影响游戏）。
   var info = { applied: applied.slice() };
   try { G.__CM_COMPAT_APPLIED__ = applied.slice(); } catch (e) { }

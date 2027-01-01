@@ -1,8 +1,10 @@
-source_commit=ffeb5cb3c55a13062e30a23c9e22ec3035195e27
 source_repo=https://github.com/VinsonFung/city-and-metro
-game_version=3.2
+source_commit=60e1f4eb1f068c4476ef7eafe1307b3084861e44
+source_date=2026-12-31T21:35:29+08:00
+game_version=3.8.0
 offline_wrapper=com.community.citymetro
-wrapper_version=3.3.0
-wrapper_version_code=41
-webview_compat=chromium-83-polyfills+syntax+css; forced-landscape; perf-v3.3.0
-built_at=2026-12-17T16:50:00Z
+wrapper_version=3.8.0
+wrapper_version_code=42
+webview_compat=chromium-83: babel-logical-assignment(27 files/75); postcss-is-where-inset-dvh-translate-color-mix; polyfills; low-memory render preset
+perf=2-core-worker-plan; odMath fexp table; low-memory 3D ratio 0.85x + faster adapt thresholds
+built_at=2027-01-01T20:30:00+08:00

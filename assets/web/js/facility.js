@@ -47,6 +47,7 @@
     return f._portal;
   };
   Fac.isPortalStation = function (st, f) {
+    if (f?.intercity) return st?.id === f.stationId && !st.v && st.x === f.x && st.y === f.y;
     if (!st) return false;
     // 没经吸附、直接建在接驳口上的普通车站（250 m 内）同样算接通（v2.7.1 玩家反馈：香港罗湖接驳口里的车站离接驳口约 1 m，仍提示没接通）
     if (!st.portal) { const p0 = Fac.portal(f); return !!p0 && U.dist(st.x, st.y, p0.x, p0.y) < 1; }
@@ -96,16 +97,27 @@
   const yrOf = function (v) { return v == null ? null : (Array.isArray(v) ? v[0] + ((v[1] || 1) - 1) / 12 : v); };
   const curve = function (v) { return typeof v === 'number' ? [[0, v]] : v; };
 
-  // 设施中心落在水面上（如公园的中心是湖）时移到最近的陆地（v2.6.1）：中心不在陆地的设施永远不会启用，玩家也看不出原因。按现代陆地判断，填海地不受影响
+  // 按现代岸线核对客流点。填海格在成陆前仍由启用规则控制，地标本体保持原位。
+  function onWater(city, x, y) {
+    if (!city.wmask || city._nativeCoast) return false;
+    const id = city.wmask[Math.floor(y * city.FS) * city.FW + Math.floor(x * city.FS)];
+    return id > 0 && id <= 60000;
+  }
   function snapToLand(f, city) {
     const LM = city.landMax, c0 = city.cellAt(f.x, f.y);
-    if (!LM || c0 < 0 || LM[c0] >= 0.5) return;
+    if (!LM || c0 < 0 || (LM[c0] >= 0.5 && !onWater(city, f.x, f.y))) return;
     const i0 = Math.floor(f.x), j0 = Math.floor(f.y);
-    let best = null, bd = 1e9;
-    for (let j = j0 - 8; j <= j0 + 8; j++) for (let i = i0 - 8; i <= i0 + 8; i++) {
+    const S = city.wmask && !city._nativeCoast ? city.FS : 1;
+    // 半水半陆时优先在原格内找干地，整格不可用才查邻格，避免吸到河对岸或湖心。
+    const r = LM[c0] >= 0.5 ? 0 : 8;
+    let best = null, bd = Infinity;
+    for (let j = j0 - r; j <= j0 + r; j++) for (let i = i0 - r; i <= i0 + r; i++) {
       if (i < 0 || j < 0 || i >= city.W || j >= city.H || LM[j * city.W + i] < 0.5) continue;
-      const d = U.dist(i + 0.5, j + 0.5, f.x, f.y);
-      if (d < bd) { bd = d; best = [i + 0.5, j + 0.5]; }
+      for (let v = 0; v < S; v++) for (let u = 0; u < S; u++) {
+        const x = i + (u + 0.5) / S, y = j + (v + 0.5) / S;
+        const d = (x - f.x) ** 2 + (y - f.y) ** 2;
+        if (d < bd && !onWater(city, x, y)) { bd = d; best = [x, y]; }
+      }
     }
     if (best) { f.x = best[0]; f.y = best[1]; }
   }
@@ -143,7 +155,7 @@
     if (!city && D._facSrc === D.facilities) city = c0;
     const out = [];
     const lms = D.landmarks || [];
-    (D.facilities || []).concat(Fac.venueEvents(), city?.planFac || []).forEach(function (s, i) {
+    function appendFacility(s, i) {
       const T = TYPES[s.t]; if (!T) return;
       const f = { k: out.length, id: s.id || ('f' + i), name: s.n, label: s.label || s.n, t: s.t, T: T, x: 0, y: 0, r: s.r != null ? s.r : T.r, lmK: -1,
         open: null, openMonth: Array.isArray(s.y0) ? s.y0[1] : null, close: yrOf(s.y1), w: s.w != null ? curve(s.w) : null, pax: s.pax || null, p: s.p || T.p, we: s.we || null, note: s.note || '', src: s.src || null,
@@ -156,10 +168,21 @@
       } else if (s.at) { f.x = s.at[0]; f.y = s.at[1]; f.open = s.y0 != null ? yrOf(s.y0) : -1e9; }
       else return;
       if (f.open == null) f.open = -1e9;
-      if (city && f.lmK < 0 && !f.ext) snapToLand(f, city);
+      CM.Life?.prepare(f,s);
+      if(s.trainingEntry) f.trainingEntry=true;
+      if (s.groupId) {
+        f.groupId=s.groupId; f.groupName=s.groupName; f.ratio=s.ratio;
+        if(f.work)f.work*=s.ratio;
+      }
+      // 需求点落在水面格时挪到最近的陆地格（引用地标的设施也挪，地标模型仍在原处，如沙面、鱼尾狮、悉尼歌剧院）
+      if (city && !f.ext) snapToLand(f, city);
       out.push(f);
-    });
+    }
+    const records=(D.facilities || []).concat(Fac.venueEvents(), city?.planFac || []).concat(CM.Life?.records() || []);
+    if(Fac.expandSites)Fac.expandSites(records,appendFacility);
+    else records.forEach(appendFacility);
     if (city) genDistrict(out, city);
+    Fac.indexSites?.(out);
     D._fac = out; D._facSrc = D.facilities; D._facCity = city || null; D._facPV = pv;
     return out;
   };
@@ -213,6 +236,8 @@
     if (D.fictional || !city.region) return;
     // 出现门槛的人口基准：默认取史料末年的全图人口；扩图的地图写 D.facPopRef（扩图前的值），原有片区设施出现的时机不随地图扩大而推迟（v2.9）
     const km = CFG.CELL_M / 1000, popRef0 = D.facPopRef || U.interp(CFG.growth.popCurve, CFG.growth.histEnd);
+    // 旧设施先全部落位，学校追加在末尾，不改变原有设施的编号和位置。
+    const schools=[];
     regs.forEach(function (rg, k) {
       if (rg.scenic || rg.hub || rg.noGen || rg.open == null || !rg.cells || rg.cx == null || rg === D.defaultRegion) return;   // 不含风景区、机场等枢纽、纯工业区（noGen，v2.8）、永久不开放的片区与「外围地区」
       const popRef = rg.facPopRef || popRef0;   // 片区可写自己的基准（v3.9 广州—佛山合图：佛山的片区沿用原佛山图的全图人口）
@@ -225,14 +250,33 @@
       if (!at) return;
       // 名称取片区名去掉括注；机场旧址片区以括注中的新城名命名（如「白云新城」）
       const nm = String(rg.name), paren = /（([^（）·]+)）/.exec(nm), short = rg.id === 'airport' && paren ? paren[1] : nm.replace(/（.*）/, '');
+      if(CM.Life?.enabled() && TYPES.school && !rg.park && !rg.passOnly && !rg.lockNote)
+        schools.push({rg,k,at,short,popRef});
       for (const G of GEN) {
-        if (out.some(function (f) { return G.like.indexOf(f.t) >= 0 && !f.ext && U.dist(f.x, f.y, at[0], at[1]) * km < G.near; })) continue;
+        if (out.some(function (f) { return !f.life && G.like.indexOf(f.t) >= 0 && !f.ext && U.dist(f.x, f.y, at[0], at[1]) * km < G.near; })) continue;
         const T = TYPES[G.t];
-        out.push({ k: out.length, id: 'gen-' + (rg.id || k) + '-' + G.t, name: short + G.suf, t: G.t, T: T, x: at[0], y: at[1], r: T.r, lmK: -1,
+        const site = CM.Life?.enabled() ? CM.Life.districtSite(city,k,at,roadField(city),out) : at;
+        if (!site) continue;
+        const nearby = out.filter(f=>f.life && G.like.includes(f.t) && U.dist(f.x,f.y,site[0],site[1])*km<G.near);
+        out.push({ k: out.length, id: 'gen-' + (rg.id || k) + '-' + G.t, name: short + G.suf, t: G.t, T: T, x: site[0], y: site[1], r: T.r, lmK: -1,
           open: -1e9, close: null, w: [[0, G.w]], pax: null, p: T.p, note: '片区人口达到约 ' + U.fmtPeople(popRef * G.min) + ' 后出现的区域级设施（按片区发展生成，非真实设施）', src: null, ext: null,
-          gen: { k: k, min: popRef * G.min } });
+          gen: { k: k, min: popRef * G.min, nearby } });
       }
     });
+    for(const {rg,k,at,short,popRef} of schools){
+      const site=CM.Life.districtSite(city,k,at,roadField(city),out);
+      if(!site)continue;
+      const [x,y]=site, c=city.cellAt(x,y), T=TYPES.school;
+      if(c<0||city.protectedId?.[c]||[CM.LU.HILL,CM.LU.PARK,CM.LU.LANDMARK,CM.LU.AIRPORT].includes(city.lu[c]))continue;
+      const nearby=out.filter(f=>f.t==='school'&&U.dist(f.x,f.y,x,y)*km<2.5);
+      if(nearby.some(f=>!f.life))continue;
+      const min=Math.max(6000,popRef*.008);
+      const f={k:out.length,id:'gen-'+(rg.id||k)+'-school',name:short+'社区学校',t:'school',T,x,y,r:T.r,lmK:-1,
+        open:-1e9,close:null,w:[[0,.00096]],pax:null,p:T.p,src:null,ext:null,
+        note:'片区人口达到约 '+U.fmtPeople(min)+' 且周边形成街区后启用的社区学校（模拟设施）',gen:{k,min,nearby}};
+      CM.Life.prepare(f,{});
+      out.push(f);
+    }
   }
   // 片区人口（按城市版本缓存）
   Fac.regionPop = function (city, k) {
@@ -244,11 +288,87 @@
     }
     return c.pop[k] || 0;
   };
-  Fac.byId = function (id) { const L = Fac.list(); for (const f of L) if (f.id === id) return f; return null; };
+  Fac.byId = function (id) { const L = Fac.list(); if(D._facIndex)return D._facIndex.get(id)||null; for (const f of L) if (f.id === id) return f; return null; };
   // 是否在运营：启用年份之后、停用年份之前；引用地标的须地标已落成（填海等场地成陆后），其余须所在格为陆地
+  Fac.taskTarget = Fac.byId;
+  // 经典图的航站楼在同一机场节点内分期开放。模型和接驳取同一张表。
+  Fac.terminals = function(f,year,accessOnly=false) {
+    if(f.t!=='air' || f.ext || D.nativeDesign) return [];
+    const table=CM.TERMINALS?.[CM.mapId]?.[f.id],p=CM.GEOS?.[CM.mapId]?.proj;
+    if(!table || !p)return [];
+    const hub=CM.HubSites?.[CM.mapId]?.[f.id],pose=hub?.terminalPose;
+    // 卫星厅、塔台及隔离区指廊保留模型，公共接驳与站城直连共用同一排除表。
+    const excluded=accessOnly&&hub?.exclude;
+    return table.filter(t=>CM.TerminalActive(t,year)&&!(excluded&&excluded.includes(t.id))).map(source=>{
+      const t=pose?.[source.id]?{...source,...pose[source.id]}:source;
+      return {t,x:(t.lon-p.lon0)*p.kx,y:(p.lat0-t.lat)*p.ky};
+    });
+  };
+  Fac.nodeKey = function (list, year) {
+    return list.map(f=>f.t==='air' && !f.ext ? f.id+'@'+Fac.terminals(f,year).map(q=>q.t.id).join('+') : f.id).join(',');
+  };
+  const areas=new Set(['uni','hosp','stadium','venue','shop','cbd','air','school','market','industry','tech','theme','culture']);
+  // 接驳只依赖当前城市步行图。按场地外围的四个方向挑选可步行路口，不依赖镜头或绘制进度。
+  Fac.walkGates = function(f,city,year) {
+    if(f.t==='air')Fac.updateTerminalYear?.(f,year);
+    const points=Fac.entries?.(f,city);
+    if(points)return Fac.entryMap(points);
+    if(city.nativePhase!=null || city.mapId==='tutorial' || !areas.has(f.t) || f.ext || f.gen ||
+       !city.walk?.deg || !city.vx || city.walk.samples)return null;
+    const terminals=Fac.terminals(f,year,true), gates=new Map(), scale=CM.CFG.CELL_M;
+    for(const p of terminals.length?terminals:[f]){
+      const radius=terminals.length?.72:U.clamp(f.r,.38,2.4);
+      const limit=radius+1.12, picks=[];
+      for(let j=Math.max(0,Math.ceil(p.y-limit));j<=Math.min(city.H,p.y+limit);j++)
+        for(let i=Math.max(0,Math.ceil(p.x-limit));i<=Math.min(city.W,p.x+limit);i++){
+          const v=j*city.VW+i;
+          if(!city.walk.deg[v] || city.waterAt(city.vx[v],city.vy[v]))continue;
+          const dx=city.vx[v]-p.x,dy=city.vy[v]-p.y,d=Math.hypot(dx,dy);
+          if(d>limit || city.crossesRiver(p.x,p.y,city.vx[v],city.vy[v]))continue;
+          const side=Math.abs(dx)>Math.abs(dy)?(dx<0?0:1):(dy<0?2:3);
+          const score=Math.abs(d-radius*.82)+.16*d;
+          if(!picks[side] || score<picks[side].score)picks[side]={v,score,
+            walk:Math.round(Math.max(25,(Math.max(0,d-radius)+.32*Math.min(d,radius))*scale))};
+        }
+      for(const gate of picks)if(gate && (!gates.has(gate.v) || gates.get(gate.v)>gate.walk))gates.set(gate.v,gate.walk);
+    }
+    const sites=Fac.streetEntries?.(f,city,gates,terminals);
+    return sites?Fac.entryMap(sites):gates.size?gates:null;
+  };
+  // 步行路口可能位于合并后的车行路段中间。沿步行图找到实际路口，禁止隔河或穿越封闭场地直连。
+  Fac.roadEntrances=function(city,gates){
+    const road=city.car,walk=city.walk,links=[],limit=CM.CFG.walk.maxAccessM;
+    if(!road?.vertNode || !walk)return links;
+    const heap=new U.Heap(32),dist=new Map();
+    for(const [v,m] of gates){dist.set(v,m);heap.push(m,v);}
+    while(heap.n && links.length<4){
+      const u=heap.pop(),m=heap.lastKey;
+      if(m>limit)break;
+      if(m!==dist.get(u))continue;
+      const node=road.vertNode[u];
+      if(node>=0 && node<road.nN){links.push({node,km:m/1000});continue;}
+      for(let e=walk.start[u];e<walk.start[u+1];e++){
+        const v=walk.to[e],d=m+walk.len[e];
+        if(d<=limit && d<(dist.get(v)??Infinity)){dist.set(v,d);heap.push(d,v);}
+      }
+    }
+    return links;
+  };
   Fac.active = function (f, yr, city) {
+    if (f.members) return f.members.some(m=>Fac.active(m,yr,city));
     if (yr < f.open || (f.close != null && yr >= f.close)) return false;
     if (f.lmK >= 0) return !!(city.landmarkOn && city.landmarkOn[f.lmK]);
+    if (f.life) {
+      const c=city.cellAt(f.x,f.y);
+      if (c<0 || city.cellLocked(c)) return false;
+      const region=city.regions[city.lockRegion(c)];
+      if ((region?.empty && region.open == null) || region?.passOnly || region?.lockNote) return false;
+    }
+    if (f.gen?.nearby?.some(g=>Fac.active(g,yr,city))) return false;
+    if(f.gen && f.t==='school'){
+      const c=city.cellAt(f.x,f.y);
+      if(c<0||!city.street[c]||city.cellLocked(c)||city.protectedId?.[c])return false;
+    }
     if (f.gen && (!city.regionOpen[f.gen.k] || Fac.regionPop(city, f.gen.k) < f.gen.min)) return false;
     const c = city.cellAt(f.x, f.y);
     // 城市连接的接驳口（口岸）：到了启用年份、所在片区也开放了才启用；没开放前不显示、不能接通、没有需求。永不开放的境外片区不算未开放（v2.9）
@@ -256,11 +376,33 @@
     return c >= 0 && city.landFrac[c] >= 0.3;
   };
   // 枢纽：接驳出行（汽车 + 地铁，到达与离开合计，人次/日，工作日）；其他：占全市该目的出行吸引的比例（周期规模，估算）
-  Fac.pax = function (f, yr) { return f.pax ? U.interp(f.pax, yr) * 1e4 : 0; };
+  // 枢纽的市内接驳出行按 trips.hubBoost 放大（v4.1 玩家反馈：枢纽需求偏少。地图数据的估算约为实际到发旅客的三到五成，如广州南站 2019 年数据 12 万、实际到发约 50 万人次/日）
+  Fac.pax = function (f, yr) { return f.pax ? U.interp(f.pax, yr) * 1e4 * (CM.CFG.trips.hubBoost || 1) : 0; };
   // 吸引比例按 trips.facBoost 放大（v2.1 第二轮：设施出行需求整体偏少）；sim.js 中各目的的设施合计另有上限
   Fac.share = function (f, yr) { return f.w ? U.interp(f.w, yr) * (CM.CFG.trips.facBoost || 1) * (f.tour ? Fac.tourK(f, yr) : 1) : 0; };
   // 旅游景点（v3.0，设施 tour: true）：游客量随 DATA.tourism 的年份曲线起落，考古发现的展示另有限时倍数（traits.js Arch.facK）
-  Fac.tourK = function (f, yr) { return (D.tourism ? U.interp(D.tourism, yr) : 1) * (CM.Traits && CM.Traits.Arch ? CM.Traits.Arch.facK(f.id, yr) : 1); };
+  Fac.tourK = function (f, yr) { return (D.tourism ? U.interp(D.tourism, yr) : 1) * Fac.seasonK(yr) * (CM.Traits && CM.Traits.Arch ? CM.Traits.Arch.facK(f.id, yr) : 1); };
+  // 旅游淡旺季（v3.8）：D.tourSeason 写 12 个月的游客倍数（全年平均约为 1），按当月取值；没有写的地图恒为 1。game.js trafficDue 在倍数明显变化的月份重算客流
+  Fac.seasonK = function (yr) { const S = D.tourSeason; if (!S || S.length !== 12) return 1; return S[((Math.round((yr - Math.floor(yr)) * 12) % 12) + 12) % 12]; };
+  // 无街道接入时，客流模型和任务选址共用这条短途步行规则。返回步行距离（米），负值表示走不通。
+  Fac.localWalk = function (city, f, cells, x, y) {
+    const points=Fac.entries?.(f,city);
+    if(points)return Fac.entryWalk(city,points,x,y);
+    const scale = CM.CFG.CELL_M;
+    const d = U.dist(x, y, f.x, f.y) * scale * 1.35 - Math.sqrt(cells.length) * scale * 0.5;
+    if (d > CM.CFG.walk.maxAccessM * 0.8) return -1;
+    // 只走到最近的场地格，避免把公园内部的湖误判成入口前的河道。
+    let ex = f.x, ey = f.y, best = Infinity;
+    for (const c of cells) {
+      const cx = c % city.W + 0.5, cy = Math.floor(c / city.W) + 0.5, q = U.dist(x, y, cx, cy);
+      if (q < best) { best = q; ex = cx; ey = cy; }
+    }
+    for (let t = 0.1; t < 0.95; t += 0.1) {
+      if (city.waterDistAt(x + (ex - x) * t, y + (ey - y) * t) < 0) return -1;
+    }
+    return Math.max(60, d);
+  };
+
   // 场地格：地标场地或以设施为中心、半径 r 的格（只取陆地）
   Fac.siteCells = function (f, city) {
     const out = [];
@@ -279,6 +421,7 @@
   };
   // 规模说明（参考规模，估算）
   Fac.sizeText = function (f, yr) {
+    if (f.work) return '通勤来自本区已有岗位' + ' · ' + f.peak;
     if (f.T.hub) return '约 ' + U.fmtNum(Fac.pax(f, yr) / 1e4, 1) + ' 万人次/日的市内接驳出行（工作日，估算）';
     const keys = Object.keys(f.p), nm = CM.CFG.trips.name;
     return '约占全市' + keys.map(function (k) { return nm[k]; }).join('、') + '出行吸引的 ' + U.fmtPct(Fac.share(f, yr), 1) + '（估算）';

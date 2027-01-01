@@ -24,7 +24,12 @@
   const GF = jurisCurves(CM.DATA.juris.list);
   // 交通小区 6 格（1.5 km）：开车的出行按小区间的道路计时，小区越大，从住处到小区路网接入点的那一段少算得越多（格到小区中心平均多约 190 m，两端约 1.5 分钟），
   // 停车与取车附加分钟由 4 提高到 6。校准（实测，2015 年同一套三条线）：1 km 小区的原广州图约 75 万人次/日，本图约 76 万
-  const GF_CFG = Object.assign({}, GZ_CFG, { W: 330, H: 318, ZONE: 6, choice: Object.assign({}, GZ_CFG.choice, { carAccess: 6 }),
+  const GF_CFG = Object.assign({}, GZ_CFG, {
+      systems: { list: ['metro', 'tram'], def: 'metro',
+        metro: { name: '地铁', short: '地铁', tip: '高运量骨干线路，可建地下、地面和高架。' },
+        tram: { name: '有轨电车', short: '电车', tip: '2012 年起可在广佛两市铺设地面电车或高架段。沿街拆迁少，可在地面平交。',
+          from: 2012, carLength: 36, types: ['surface', 'elevated'], carsBySize: { S: 1, M: 1, L: 2, XL: 2 }, carCap: 280, dwell: 20, maxKmh: 60, track: { surface: .32, elevated: .65 }, station: { surface: .2, elevated: .4 }, stationOps: .3, street: .03, stopFoot: .1, level: true, minRK: .25 } },
+      W: 330, H: 318, ZONE: 6, choice: Object.assign({}, GZ_CFG.choice, { carAccess: 6 }),
     growth: Object.assign({}, GZ_CFG.growth, { popCurve: GF.pop, jobsRatio: GF.jobs }),
     economy: Object.assign({}, GZ_CFG.economy, { startFunds: 460000, grantBase: [[1990, 23000], [2000, 47000], [2010, 102000], [2020, 162000], [2050, 265000]], debtLimit: -310000 }) });
   // 出行选择参数按「发展阶段对应年份」平移并按本城货币缩放：devOffset 为广州曲线年份减本城年份，money 为本城货币相对广州曲线的倍数
@@ -75,7 +80,7 @@
       // 地图选择页：地区、一句话特色、介绍、特色卡、大事年表、难度（1–4）
       region: '中国内地', tagline: '珠江两岸、广佛两城，从第一条线开始', difficulty: 2, tags: ['双城', '无地铁开局', '越江', '一图两城'],
       intro: '1990 年的广州还没有一公里地铁，隔壁的佛山也一样。广州老城的街巷挤满公交与自行车，天河才刚刚起步，珠江新城仍是一片农田；佛山市区挤在祖庙和石湾一带，南海、顺德的专业镇遍地开花。两座城市在同一张地图上、共用一个资金账户，地铁不设市界。你要在老城与天河之间画下第一条线，再跟着两座城市一路向东、向南跨过珠江，把广佛连成一张网。',
-      features: [['bridge', '珠江与河网', '珠江和东平水道、潭洲水道把两城切成几块，越江段可以建隧道或桥梁'], ['map', '57 个片区逐年开放', '珠江新城、番禺、大学城、花都、知识城、增城、南沙与佛山新城、千灯湖按真实年份开放，新白云机场在图内'], ['building', '44 处真实地标', '中山纪念堂、广州塔、佛山祖庙、世纪莲按落成年份出现'], ['flag', '16 项历史任务', '参考广州地铁与佛山的发展需求，不要求复刻真实线路'], ['factory', '专业镇与多中心', '佛山的家电、家具、陶瓷、铝材各有自己的镇，岗位分散在几个中心']],
+      features: [['bridge', '珠江与河网', '珠江和东平水道、潭洲水道把两城切成几块，越江段可以建隧道或桥梁'], ['map', '57 个片区逐年开放', '珠江新城、番禺、大学城、花都、知识城、增城、南沙与佛山新城、千灯湖按真实年份开放，新白云机场在图内'], ['building', '44 处真实地标', '中山纪念堂、广州塔、佛山祖庙、世纪莲按落成年份出现'], ['road', '有轨电车', '2012 年起可在绘线中选择电车，沿街铺轨或架设高架段，接驳广佛两市的地铁站。'], ['factory', '专业镇与多中心', '佛山的家电、家具、陶瓷、铝材各有自己的镇，岗位分散在几个中心']],
       highlights: [[1992, '顺德、南海撤县设市'], [1996, '广州东站建成'], [2004, '新白云机场与大学城启用'], [2010, '亚运会与广佛线开通'], [2017, '佛山西站启用']],
       geo: CM.GEO, data: Object.assign({}, CM.DATA),
       cfg: GF_CFG,
@@ -139,8 +144,8 @@
     m.fp = U.fnv([id, m.cfg.W, m.cfg.H, count.water ?? (G.water || []).length, count.roads ?? (G.roads || []).length, (G.names || []).length, (m.data.regions || []).map(function (r) { return r.id; }).join(',')].join('|'));
   }
   // 位置校正（v2.3 玩家反馈：杭州站位置错位）：部分手填坐标取自国内地图（GCJ-02 坐标系），比 OSM（WGS-84）偏东南 400–600 m。
-  // 铁路车站地标、铁路枢纽设施对齐 OSM 同名火车站（800 m 内）；任务与阶段目标的锚点对齐 OSM 同名地铁站（750 m 内）。
-  // 只按名称精确匹配，与 OSM 已经一致的不变；上海、武汉的数据文件此前已对设施与锚点做过同样的校正
+  // 铁路车站地标与铁路枢纽对齐附近同名火车站。任务可指定设施，普通地名按邻近车站校正。
+  // 只按名称精确匹配，与 OSM 已经一致的不变。
   (function () {
     const strip = function (s) { return String(s).replace(/（.*?）/g, '').trim(); };
     for (const id in MAPS) {
@@ -153,13 +158,35 @@
       for (const f of m.data.facilities || []) if (f.at && f.t === 'rail') { const b = near(railNames(f.n), 1, f.at[0], f.at[1], 3.6); if (b && b.d > 0.4) f.at = [b.x, b.y]; }
       // v2.6.1 玩家反馈（任务地点标错）：半径放宽到 3 km，括号里写的地名也算（如「老城（公园前）」）
       const inner = function (s) { const q = /（([^（）·、—]+)）/.exec(String(s)); return q ? [q[1].replace(/一带$/, '')] : []; };
-      const anchors = function (list) { for (const a of list || []) { const names = [strip(a.name), strip(a.name).replace(/一带$/, '')].concat(inner(a.name)), b = near(names, 0, a.x, a.y, 12) || near(railNames(a.name), 1, a.x, a.y, 12); if (b && b.d > 0.4) { a.x = b.x; a.y = b.y; } } };
+      const anchors = function (list) {
+        for (const a of list || []) {
+          // 目标为校区、机场或场馆时直接取设施位置，同名地铁站可能在几公里外。
+          if (a.facilityId) {
+            const f = m.data.facilities.find(f => f.id === a.facilityId);
+            const lm = f?.lm && m.data.landmarks.find(l => l.id === f.lm);
+            const pos = lm ? [lm.x, lm.y] : f?.at;
+            if (!pos) throw new Error(id + ' 缺少任务设施 ' + a.facilityId);
+            [a.x, a.y] = pos;
+            continue;
+          }
+          const names = [strip(a.name), strip(a.name).replace(/一带$/, '')].concat(inner(a.name));
+          const b = near(names, 0, a.x, a.y, 12) || near(railNames(a.name), 1, a.x, a.y, 12);
+          if (b && b.d > 0.4) { a.x = b.x; a.y = b.y; }
+        }
+      };
       for (const t of (m.data.histTasks || []).concat(m.data.dynTasks || [])) anchors(t.anchors);
       for (const e of m.data.eras || []) for (const t of e.goals || []) anchors(t.anchors);
     }
   })();
   // 城市特色机制（traits.js）：展开成底层字段。广州是开局默认地图，useMap 不会再切换，要同步到当前配置
   for (const id in MAPS) if (CM.Traits) CM.Traits.compile(MAPS[id]);
+  // 追加到机制生成的事件之后，保留旧存档已触发的纪事序号。
+  for (const { data } of Object.values(MAPS)) {
+    if (data.eventsLate) {
+      data.events = (data.events || []).concat(data.eventsLate);
+      delete data.eventsLate;
+    }
+  }
   Object.assign(CM.DATA, MAPS.gz.data);
   for (const k of CFG_KEYS) if (k !== 'START') CFG[k] = MAPS.gz.cfg[k];
   // 地图范围扩展的存档迁移（地图版本升级）：spec = { from, dx, dy, oldW, oldH, oldRegionIds, oldLandmarkIds, note }。
@@ -206,6 +233,15 @@
         C.fillT = p.clock.y + ((p.clock.m || 1) - 1) / 12;
       }
       if (!C.regionIds) C.regionIds = spec.oldRegionIds;
+      // 扩图提前开放的片区按存档日期补开，不覆盖玩家已解锁的日期。
+      for (const id of spec.earlierOpen || []) {
+        const slot = C.regionIds.indexOf(id), area = m.data.regions.find(r => r.id === id);
+        if (slot >= 0 && C.regionOpen && !C.regionOpen[slot] && area?.open != null &&
+            U.ymIndex(p.clock.y, p.clock.m || 1) >= U.ymIndex(area.open, area.openMonth || 1)) {
+          C.regionOpen[slot] = 1;
+          if (C.regionOpenDate) C.regionOpenDate[slot] = [area.open, area.openMonth || 1];
+        }
+      }
       if (!C.landmarkIds) C.landmarkIds = spec.oldLandmarkIds;
       // 扩图新事件排在机制库生成的事件之前时，按旧序号迁移已结算事件和对应的纪事编号。
       if (spec.eventInsert && (spec.eventInsert.beforeRules == null || (p.rulesRevision || 0) < spec.eventInsert.beforeRules)) {
@@ -247,6 +283,26 @@
         return key.replace(/^at:(-?[\d.]+),(-?[\d.]+)$/, (s, x, y) => 'at:' + (+x + dx).toFixed(1) + ',' + (+y + dy).toFixed(1));
       };
       migrateZoneRefs(p, zmap, sh, shiftCool);
+      // 扩图后图外接驳点已移入图内。已接任务仍指向原址，只有说明随地图更新。
+      if (spec.taskNotes) for (const task of p.tasks?.active || []) {
+        if (task.kind === 'hist' && Object.hasOwn(spec.taskNotes, task.id)) task.desc = spec.taskNotes[task.id];
+      }
+      // 旧会场可能被放在原地图边缘。只更新未结算活动的位置，保留派发时的比例和期限。
+      if (spec.refreshVenues && spec.from + 1 === m.mapVersion) {
+        for (const t of p.tasks?.active || []) {
+          if (t.type !== 'eventShare' || typeof t.fac !== 'string') continue;
+          const year = Number(t.fac.slice(t.fac.lastIndexOf('-') + 1));
+          const v = m.data.venueEvents?.find(v => t.fac === v.id + '-' + year && year >= v.from && year <= (v.to || 2100));
+          if (!v) continue;
+          const lm = v.lm && m.data.landmarks.find(l => l.id === v.lm);
+          const pos = lm ? [lm.x, lm.y] : v.at;
+          if (!pos) continue;
+          for (const a of t.anchors || []) {
+            if (a.name === t.venue || (t.spot && a.x === t.spot.x && a.y === t.spot.y)) [a.x, a.y] = pos;
+          }
+          t.spot = { x: pos[0], y: pos[1] };
+        }
+      }
       // 城市经济：载入后按新增范围调整统计口径（连续迁移时原范围随后续步骤平移）
       if (p.macro) { const ar = p.macro.areaRebase; if (ar && ar.oldBox && from > from0) { ar.oldBox[0] += dx; ar.oldBox[1] += dy; } else p.macro.areaRebase = { from: from, oldBox: [dx, dy, oW, oH] }; }
       const prevNote = p.mapUpgrade && from > from0 ? p.mapUpgrade.note : '';
@@ -286,6 +342,10 @@
     }
     for (const reader of Object.values(p.voices?.follow || {})) for (const post of reader?.posts || []) {
       if (Number.isInteger(post?.at?.zone)) post.at.zone = zmap(post.at.zone);
+    }
+    for (const r of p.voices?.circle?.threads || []) {
+      const a = r?.post?.at;
+      if (Number.isInteger(a?.zone)) a.zone = zmap(a.zone);
     }
     const people = p.folks?.list;
     for (const person of Array.isArray(people) ? people : []) {
@@ -603,9 +663,7 @@
   CM.MAP_LIST = CM.MAP_ORDER.slice();
   CM.mapDisplayName = id => MAPS[CM.mapIdOf(id)]?.name || id;
   // ---------------- 地理数据按需载入（v2.7.1 内存） ----------------
-  // 开始界面背景（广州）的地理数据随页面载入；其他地图启动时只有索引（js/geo-index.js：投影、地名、名称表、要素数量），
-  // 水系、道路、铁路、绿地等完整数据在进入该地图（开局、读档）或画缩略图时由 loadGeo 载入，补进同一个对象（各处持有的引用不变）。
-  // 离开该地图、缩略图画完后由 releaseGeo 释放；地面块线程自行载入同一文件。避免全部城市同时常驻内存
+  // 主菜单与选城只使用轻量索引和预制图。进入游戏时将几何补回原对象，保留已修正的地名与投影。
   const GEO_HEAVY = ['water', 'roads', 'streets', 'rail', 'parks', 'reserves', 'woods', 'admin'], geoLoads = {}, geoHold = {};
   const GEO_LOAD_TIMEOUT = 60000;
   const isHttp = typeof location !== 'undefined' && /^https?:$/.test(location.protocol);
@@ -620,7 +678,99 @@
     return query ? geo.file + '?' + query : geo.file;
   };
   CM.geoReady = function (id) { const m = MAPS[id]; return !!(m && m.geo && (!m.geo.file || m.geo.water)); };
-  function requestGeo(m, retry) {
+  // 地图缓存与玩家档案分开，按产品和内容指纹隔离。缓存不可用时仍可走原来的带校验脚本。
+  const geoURLs = new Map();
+  const cacheName = 'city-metro-geo-v1-' + CFG.saves.prefix;
+  const canCache = isHttp && typeof fetch === 'function' && !!globalThis.crypto?.subtle &&
+    typeof AbortController === 'function' && typeof URL.createObjectURL === 'function';
+  const maxCached = 4;
+  let warm = null;
+
+  async function optionalCache(work) {
+    let timer;
+    try {
+      return await Promise.race([work(), new Promise(resolve => { timer = setTimeout(() => resolve(null), 1500); })]);
+    } catch (_) { return null; }
+    finally { clearTimeout(timer); }
+  }
+  async function remember(cache, url, blob) {
+    try {
+      await cache.put(url, new Response(blob));
+      const keys = await cache.keys();
+      const target = new URL(url, location.href);
+      const obsolete = keys.filter(k => new URL(k.url).pathname === target.pathname && k.url !== target.href);
+      const current = keys.filter(k => !obsolete.includes(k));
+      await Promise.all(obsolete.concat(current.slice(0, -maxCached)).map(k => cache.delete(k)));
+    } catch (_) { /* 低空间、隐私模式或 WebView 限制不会影响读档 */ }
+  }
+  async function verified(bytes, geo) {
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    return 'sha256-' + btoa(String.fromCharCode(...hash)) === geo.integrity;
+  }
+  async function downloadGeo(geo, signal, idle) {
+    const url = CM.geoAssetPath(geo);
+    const cache = await optionalCache(() => caches.open(cacheName));
+    if (cache) {
+      try {
+        const hit = await optionalCache(() => cache.match(url));
+        if (hit) {
+          const blob = await hit.blob();
+          if (await verified(await blob.arrayBuffer(), geo)) return blob;
+          await optionalCache(() => cache.delete(url));
+        }
+      } catch (_) { /* 缓存读取失败时直接联网 */ }
+    }
+    const response = await fetch(url, { signal, cache: 'force-cache', priority: idle ? 'low' : 'auto' });
+    if (!response.ok) throw Error(String(response.status));
+    // 下载的字节直接校验，避免 Blob 回读整张地图。
+    const bytes = await response.arrayBuffer();
+    if (!await verified(bytes, geo)) throw Error('地图校验失败');
+    const blob = new Blob([bytes], { type: 'text/javascript' });
+    if (cache) {
+      const saved = remember(cache, url, blob);
+      if (idle) await optionalCache(() => saved);
+    }
+    return blob;
+  }
+  // 空闲时最多预取最近存档的一座城市。预取只保存已校验的字节，不执行脚本或启动地块线程。
+  CM.prewarmLastMap = function () {
+    const net = navigator.connection;
+    if (!canCache || document.hidden || navigator.onLine === false || net?.saveData ||
+        net?.type === 'cellular' || /^(slow-2g|2g|3g)$/.test(net?.effectiveType) ||
+        CM.game || CM.isLoading() || !document.querySelector('.start-menu')) return;
+    const last = CM.Save.list()[0];
+    const id = last && CM.mapIdOf(last.map);
+    const geo = MAPS[id]?.geo;
+    if (!geo?.file || geoLoads[id] || CM.geoReady(id) || warm) return;
+    const controller = new AbortController();
+    const job = warm = { id, controller };
+    const timer = setTimeout(() => controller.abort(), 12000);
+    job.data = downloadGeo(geo, controller.signal, true).catch(() => null).finally(() => {
+      clearTimeout(timer);
+      if (warm === job) warm = null;
+    });
+  };
+  CM.geoWorkerPath = function (geo) {
+    return geoURLs.get(geo) || CM.geoAssetPath(geo).split('/').pop();
+  };
+  async function cachedGeo(m) {
+    if (!canCache || !m.geo.integrity) return requestGeo(m, false);
+    const geo = m.geo;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), GEO_LOAD_TIMEOUT);
+    try {
+      const blob = (warm?.id === m.id && await warm.data) || await downloadGeo(geo, controller.signal, false);
+      const url = URL.createObjectURL(blob);
+      const full = await requestGeo(m, false, url);
+      if (full) { geoURLs.set(geo, url); return full; }
+      URL.revokeObjectURL(url);
+      // 仅允许同源脚本的宿主仍使用原始资源地址。
+      return requestGeo(m, false);
+    } catch (_) {
+      return null;
+    } finally { clearTimeout(timer); }
+  }
+  function requestGeo(m, retry, url) {
     const stub = m.geo;
     return new Promise(function (resolve) {
       const script = document.createElement('script');
@@ -642,15 +792,17 @@
       };
       script.onerror = function () { finish(null); };
       if (isHttp && stub.integrity) script.integrity = stub.integrity;
-      script.src = CM.geoAssetPath(stub, retry);
+      script.src = url || CM.geoAssetPath(stub, retry);
       document.head.appendChild(script);
     });
   }
   CM.loadGeo = function (id) {
     const m = MAPS[id];
+    if (warm && warm.id !== id) warm.controller.abort();
+    if (m) CM.MapTiles?.load(m);
     if (!m || CM.geoReady(id)) return Promise.resolve(m || null);
     if (!geoLoads[id]) geoLoads[id] = (async function () {
-      let full = await requestGeo(m, false);
+      let full = await cachedGeo(m);
       if (!full) {
         await new Promise(function (resolve) { setTimeout(resolve, 400); });
         full = await requestGeo(m, true);
@@ -665,7 +817,7 @@
     })().finally(function () { delete geoLoads[id]; });
     return geoLoads[id];
   };
-  // 占用期间（缩略图绘制中）不释放；当前地图与正在进行的进度所在地图始终保留（载入别的存档失败时要切回）
+  // 载入期间不释放；当前地图与正在进行的进度所在地图始终保留（载入别的存档失败时要切回）
   CM.holdGeo = function (id) {
     geoHold[id] = (geoHold[id] || 0) + 1;
     return CM.loadGeo(id).catch(function (e) { CM.unholdGeo(id); throw e; });
@@ -673,22 +825,37 @@
   CM.unholdGeo = function (id) { geoHold[id] = Math.max(0, (geoHold[id] || 0) - 1); CM.releaseGeo(id); };
   CM.releaseGeo = function (id) {
     const m = MAPS[id], G = m && m.geo;
-    if (!G || !G.file || !G.water || id === CM.mapId || geoHold[id] > 0 || CM.game?.mapId === id) return;
+    if (!G || !G.file || id === CM.mapId || geoHold[id] > 0 || CM.game?.mapId === id) return;
+    if (geoLoads[id]) return;
+    CM.MapTiles?.forget(G);
+    const url = geoURLs.get(G);
+    if (url) { URL.revokeObjectURL(url); geoURLs.delete(G); }
     for (const k of GEO_HEAVY) delete G[k];
     if (CM.Geo && CM.Geo.forget) CM.Geo.forget(G);   // 已解码的几何同样释放
   };
   // 进入新进度、回到主菜单时释放其余地图（main.js）
   CM.releaseGeos = function () { for (const id in MAPS) CM.releaseGeo(id); };
   CM.mapId = null;
+  CM.useMenuMap = function () {
+    CM.mapId = null;
+    CM.GEO = null;
+    CM.Geo.detach();
+    setMapData(MAPS.gz);
+    CM.Metro?.clearCaches?.();
+  };
+  function setMapData(m) {
+    for (const k of Object.keys(CM.DATA)) delete CM.DATA[k];
+    Object.assign(CM.DATA, m.data);
+    for (const k of CFG_KEYS) CFG[k] = k === 'START' ? Object.assign({}, m.cfg.START) : m.cfg[k];
+  }
   CM.useMap = function (id, preserveMetroCache) {
     const m = MAPS[id] || MAPS.gz;
     if (CM.mapId === m.id && CM.GEO === m.geo) return m;
     if (!CM.geoReady(m.id)) throw new Error('地图数据尚未载入：' + m.name);
     CM.mapId = m.id;
-    for (const k of Object.keys(CM.DATA)) delete CM.DATA[k];
-    Object.assign(CM.DATA, m.data);
     CM.GEO = m.geo;
-    for (const k of CFG_KEYS) CFG[k] = k === 'START' ? Object.assign({}, m.cfg.START) : m.cfg[k];
+    setMapData(m);
+    CM.MapTiles?.load(m);
     if (CM.Geo) CM.Geo.init();
     if (!preserveMetroCache && CM.Metro && CM.Metro.clearCaches) CM.Metro.clearCaches();
     return m;
@@ -717,112 +884,22 @@
     return { min: 0, max: Math.max(step * 4, Math.round(R.max * k / step) * step), step: step };
   };
 
-  // 地图缩略图：水系、主要道路与铁路（不切换当前地图，直接解码该地图的数据），按主题配色，结果缓存。
-  // v2.4：以前打开选择地图时逐张同步画图并编码（每张数十至数百毫秒，打开列表明显卡一下）。现在画图分成小段（生成器，每段几毫秒），
-  // 编码交给 toBlob 在后台完成；主菜单空闲时预先生成，选图列表拿到就显示
-  const thumbs = {}, pend = {};
-  const drawThumb = function* (id, theme, hd) {
-    const m = MAPS[id];
-    const G = m.geo, dec = CM.Geo.dec, Wc = m.cfg.W, Hc = m.cfg.H;
-    const S = hd ? Math.min(1800 / Wc, 1200 / Hc) : Math.min(640 / Wc, 400 / Hc), cv = document.createElement('canvas');
-    cv.width = Math.round(Wc * S); cv.height = Math.round(Hc * S);
-    // CPU 位图（之后要编码成图片）；分段之间先提交已记录的绘制命令（同 render.js 的 flushCanvas：跨帧分段绘制时 Chromium 可能丢掉整段命令）
-    const c = cv.getContext('2d', { willReadFrequently: true }), dark = theme === 'dark', sync = function () { c.getImageData(0, 0, 1, 1); };
-    c.fillStyle = dark ? '#1b2533' : '#eef3f0'; c.fillRect(0, 0, cv.width, cv.height);
-    c.setTransform(S, 0, 0, S, 0, 0);
-    let n = 0;
-    const poly = function* (rows, col) {
-      c.fillStyle = col; c.beginPath();
-      for (const row of rows) { for (let k = 1; k < row.length; k++) { if (typeof row[k] !== 'string') continue; const p = CM.Geo.orient(dec(row[k], 1), row[k][0] === 'o'); c.moveTo(p[0], p[1]); for (let q = 2; q < p.length; q += 2) c.lineTo(p[q], p[q + 1]); } if (++n % 150 === 0) { sync(); yield; } }
-      c.fill('nonzero');   // 环方向已统一（geo.js orient），重叠的水面、林地叠加而不抵消
-    };
-    const line = function (p) { c.beginPath(); c.moveTo(p[0], p[1]); for (let q = 2; q < p.length; q += 2) c.lineTo(p[q], p[q + 1]); c.stroke(); };
-    yield* poly(G.woods || [], dark ? '#22362f' : '#dbe9dc');
-    yield* poly(G.reserves || [], dark ? '#2a4238' : '#c9dfcc');
-    yield* poly(G.parks || [], dark ? '#264034' : '#cfe6cf');
-    yield* poly((G.water || []).filter(function (r) { return typeof r[1] !== 'number'; }), dark ? '#2b4f78' : '#a9cdeb');
-    c.lineCap = 'round'; c.lineJoin = 'round';
-    for (const r of G.water || []) if (typeof r[1] === 'number') { c.strokeStyle = dark ? '#2b4f78' : '#a9cdeb'; c.lineWidth = Math.max(r[1], 0.25); line(dec(r[2])); if (++n % 150 === 0) { sync(); yield; } }
-    for (const r of G.rail || []) { if (r[1] & 2) continue; c.strokeStyle = dark ? '#5b6676' : '#9aa3ae'; c.lineWidth = 0.18; line(dec(r[2])); if (++n % 150 === 0) { sync(); yield; } }
-    for (const cls of hd ? [2, 3, 4] : [3, 4]) for (const r of G.roads || []) {
-      if (r[1] !== cls || (r[2] & 6)) continue;
-      c.strokeStyle = dark ? (cls === 4 ? '#b8964a' : cls === 3 ? '#6f7b8c' : '#4f5a68') : (cls === 4 ? '#f0b54a' : cls === 3 ? '#c4ccd6' : '#d6dce3'); c.lineWidth = cls === 4 ? 0.45 : cls === 3 ? 0.3 : 0.2;
-      line(dec(r[3])); if (++n % 150 === 0) { sync(); yield; }
-    }
-    sync();
-    return cv;
-  };
-  const finish = function (it) { let r = it.next(); while (!r.done) r = it.next(); return r.value; };
-  // 同步取得（必须马上有图时；有缓存直接返回）
+  // 列表、海报、简报和载入过渡共用预制图，图片损坏也不触发整城下载。
   CM.mapThumb = function (id, theme) {
-    const key = id + ':' + theme;
-    if (thumbs[key]) return thumbs[key];
-    if (!MAPS[id]) return null;
-    if (!CM.geoReady(id)) { CM.mapThumbAsync(id, theme); return null; }
-    thumbs[key] = finish(drawThumb(id, theme)).toDataURL('image/jpeg', 0.9);
-    return thumbs[key];
+    return CM.MAP_PREVIEWS?.[id]?.[theme === 'dark' ? 'dark' : 'light'] || null;
   };
-  CM.mapThumbReady = function (id, theme, hd) { return thumbs[id + ':' + theme + (hd ? ':hd' : '')] || null; };
-  // 后台生成：空闲时分段画图，toBlob 编码，结果为对象 URL
-  const idle = window.requestIdleCallback ? function (f) { window.requestIdleCallback(f, { timeout: 400 }); } : function (f) { setTimeout(function () { f({ timeRemaining: function () { return 6; } }); }, 16); };
-  // 画图（不编码）：结果是画布，世界地图可以直接画上去，不必等编码与解码。每段至少做几毫秒——画面持续动画、
-  // 空闲回调只能超时触发时（剩余时间为 0）也照常推进（v2.4 以前此时每 0.4 秒才画一小段，城市画面要等好几秒）
-  const drawn = {}, pendDraw = {};
-  let thumbQueue = Promise.resolve();
-  CM.mapThumbDraw = function (id, theme, hd) {
-    const key = id + ':' + theme + (hd ? ':hd' : '');
-    if (drawn[key]) return Promise.resolve(drawn[key]);
-    if (pendDraw[key]) return pendDraw[key];
-    if (!MAPS[id]) return Promise.resolve(null);
-    // 画图期间占用该地图的地理数据（未载入时先载入），画完释放（当前地图除外）；载入失败时没有缩略图
-    const draw = thumbQueue.then(function () { return CM.holdGeo(id); }).then(function () {
-      const it = drawThumb(id, theme, hd);
-      return new Promise(function (res) {
-        const step = function (dl) {
-          let r;
-          try {
-            const t0 = performance.now(), budget = dl.didTimeout ? 8 : Math.max(4, dl.timeRemaining() - 1);
-            r = it.next();
-            while (!r.done && performance.now() - t0 < budget) r = it.next();
-          } catch (e) { console.error(e); CM.unholdGeo(id); delete pendDraw[key]; res(null); return; }
-          if (!r.done) { idle(step); return; }
-          CM.unholdGeo(id);
-          drawn[key] = r.value; delete pendDraw[key]; res(r.value);
-        };
-        idle(step);
-      });
-    }, function () { delete pendDraw[key]; return null; });
-    thumbQueue = pendDraw[key] = draw;
-    return draw;
-  };
-  CM.mapThumbAsync = function (id, theme, hd) {
-    const key = id + ':' + theme + (hd ? ':hd' : '');
-    if (thumbs[key]) return Promise.resolve(thumbs[key]);
-    if (pend[key]) return pend[key];
-    if (!MAPS[id]) return Promise.resolve(null);
-    return (pend[key] = CM.mapThumbDraw(id, theme, hd).then(function (cv) {
-      if (!cv) { delete pend[key]; return null; }
-      return new Promise(function (res) {
-        // 编码完成后画布不再保留（对象 URL 足够；世界地图打开期间自己持有画布）
-        const done = function (url) { thumbs[key] = url; delete pend[key]; delete drawn[key]; res(url); };
-        if (cv.toBlob) cv.toBlob(function (b) { done(b ? URL.createObjectURL(b) : cv.toDataURL('image/jpeg', 0.9)); }, 'image/jpeg', 0.9);
-        else done(cv.toDataURL('image/jpeg', 0.9));
-      });
-    }));
-  };
-  // 图片元素先空着，缩略图就绪后淡入（列表、城市海报、简报共用）
   CM.thumbInto = function (img, id, theme) {
-    const u = CM.mapThumbReady(id, theme);
-    if (u) { img.src = u; return img; }
-    img.classList.add('thumb-wait');
-    CM.mapThumbAsync(id, theme).then(function (url) { if (url) { img.src = url; img.classList.remove('thumb-wait'); } });
+    const src = CM.mapThumb(id, theme);
+    if (!src) return img;
+    img.decoding = 'async';
+    img.onerror = function () {
+      img.onerror = () => { img.onerror = null; img.style.visibility = 'hidden'; };
+      img.src = src + '&retry=1';
+    };
+    img.src = src;
     return img;
   };
-  // 主菜单只预绘默认地图和教程，其他缩略图打开选图页时生成。
-  CM.useMap("gz");
-  CM.prewarmThumbs = function (theme) {
-    const ids = ['gz', 'tutorial']; let i = 0;
-    const next = function () { if (i < ids.length) CM.mapThumbAsync(ids[i++], theme).then(next); };
-    next();
-  };
+  // 离线模拟测试可预先引入全部城市，在浏览器里没有已载入的真实城市。
+  if (CM.geoReady('gz')) CM.useMap('gz');
+  else CM.useMenuMap();
 })(window.CM);
